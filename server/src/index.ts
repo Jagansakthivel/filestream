@@ -28,13 +28,13 @@ export default {
     const origin = request.headers.get("Origin");
     const corsHeaders = buildCorsHeaders(origin, env);
 
-    // Handle CORS preflight
-    if (request.method === "OPTIONS") {
-      assertValidOrigin(request, env);
-      return new Response(null, { status: 204, headers: corsHeaders });
-    }
-
     try {
+      // Handle CORS preflight inside the error boundary.
+      if (request.method === "OPTIONS") {
+        assertValidOrigin(request, env);
+        return new Response(null, { status: 204, headers: corsHeaders });
+      }
+
       // WebSocket signaling endpoint
       if (request.method === "GET" && url.pathname === "/ws") {
         assertWebSocketOrigin(request, env);

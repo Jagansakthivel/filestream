@@ -156,6 +156,8 @@ export const PairingHub: React.FC<PairingHubProps> = ({
     try {
       await onJoinWithPin(code);
       onSetJoinModalOpen(false);
+    } catch {
+      // The connection hook exposes the failure through errorInfo.
     } finally {
       setJoiningBusy(false);
     }
@@ -271,7 +273,7 @@ export const PairingHub: React.FC<PairingHubProps> = ({
                 type="button"
                 onClick={() => {
                   onClearError();
-                  void onCreateRoom();
+                  void onCreateRoom().catch(() => { /* Error shown through errorInfo. */ });
                 }}
                 className="text-xs font-medium text-[var(--fs-accent)] hover:underline shrink-0 cursor-pointer"
               >
@@ -303,7 +305,7 @@ export const PairingHub: React.FC<PairingHubProps> = ({
               <p className="text-xs text-[var(--fs-text-secondary)] max-w-[30ch]">
                 Generate a fresh code to connect a new device.
               </p>
-              <Button variant="primary" onClick={() => void onCreateRoom()}>
+              <Button variant="primary" onClick={() => void onCreateRoom().catch(() => { /* Error shown through errorInfo. */ })}>
                 <RefreshCw className="w-4 h-4" />
                 <span>New code</span>
               </Button>

@@ -78,9 +78,15 @@ interface UIState {
   announce: (message: string) => void;
 }
 
+const viteEnv = (import.meta as unknown as {
+  env?: { VITE_SIGNALING_URL?: string; DEV?: boolean };
+}).env;
+
 const DEFAULT_SERVER_URL =
-  (import.meta as unknown as { env?: Record<string, string> }).env
-    ?.VITE_SIGNALING_URL || "http://localhost:8787";
+  viteEnv?.VITE_SIGNALING_URL?.trim() ||
+  (viteEnv?.DEV
+    ? "http://localhost:8787"
+    : "https://filestream-signaling.jagansakthi979.workers.dev");
 
 export const useUIStore = create<UIState>((set) => ({
   deviceName: loadSavedString("filestream:device-name", getDefaultDeviceName()),

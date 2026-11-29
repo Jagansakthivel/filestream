@@ -36,6 +36,8 @@ describe("Phase 6 Production UI Unit Tests", () => {
     expect(mapConnectionError("Room is full")?.code).toBe("ROOM_FULL");
     expect(mapConnectionError("Request declined by host")?.code).toBe("DECLINED");
     expect(mapConnectionError("ICE candidate failed")?.code).toBe("NETWORK_ISOLATION");
+    expect(mapConnectionError("NetworkError when attempting to fetch resource")?.code).toBe("SIGNALING_UNAVAILABLE");
+    expect(mapConnectionError("Failed to fetch")?.code).toBe("SIGNALING_UNAVAILABLE");
   });
 
   it("renders AppShell with brand mark, live status, and disconnect control when active", () => {

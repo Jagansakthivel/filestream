@@ -63,6 +63,20 @@ export function mapConnectionError(raw: string | null): ConnectionErrorInfo | nu
       message: "The other device declined the connection request.",
     };
   }
+  if (
+    lower.includes("networkerror") ||
+    lower.includes("failed to fetch") ||
+    lower.includes("fetch resource") ||
+    lower.includes("load failed") ||
+    lower.includes("origin is not allowed") ||
+    lower.includes("websocket transport error")
+  ) {
+    return {
+      code: "SIGNALING_UNAVAILABLE",
+      title: "Pairing service unavailable",
+      message: "Couldn't reach the pairing service. Check your internet connection and try again. If this persists, check the signaling server configuration.",
+    };
+  }
   if (lower.includes("ice") || lower.includes("network") || lower.includes("candidate")) {
     return {
       code: "NETWORK_ISOLATION",
