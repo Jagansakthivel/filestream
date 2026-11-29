@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FileStream Phase 1.1 — WebRTC Diagnostics &amp; Validation Harness</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 1120px; margin: 20px auto; padding: 0 16px; background: #0f172a; color: #e2e8f0; }
+    h1 { font-size: 1.35rem; margin-bottom: 4px; }
+    .subtitle { color: #94a3b8; font-size: 0.88rem; margin-bottom: 16px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 14px; }
+    label { display: block; font-size: 0.8rem; color: #94a3b8; margin-top: 8px; }
+    input, select, button { margin-top: 4px; padding: 7px 10px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-size: 0.85rem; }
+    button { background: #2563eb; border-color: #2563eb; cursor: pointer; font-weight: 500; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.secondary { background: #334155; border-color: #475569; }
+    button.danger { background: #dc2626; border-color: #dc2626; }
+    .diag { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; background: #0b1220; border: 1px solid #334155; border-radius: 6px; padding: 10px; margin-top: 10px; font-size: 0.78rem; }
+    .diag div span { color: #94a3b8; }
+    .diag div strong { color: #f8fafc; font-family: ui-monospace, monospace; }
+    pre { background: #020617; border: 1px solid #1e293b; border-radius: 6px; padding: 10px; height: 180px; overflow-y: auto; font-size: 0.76rem; line-height: 1.35; margin-top: 10px; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <h1>FileStream — Phase 1.1 WebRTC Diagnostics &amp; Validation Harness</h1>
+  <div class="subtitle">Development-only test harness. Real WebRTC DataChannel &amp; FSM1 binary protocol verification.</div>
+
+  <div class="card" style="margin-bottom: 14px;">
+    <div class="row" style="margin-top: 0;">
+      <label for="serverUrl" style="margin-top: 0;">Signaling Server:</label>
+      <input id="serverUrl" type="text" value="http://localhost:8787" style="width: 260px; margin-top: 0;" />
+    </div>
+  </div>
+
+  <div class="grid">
+    <!-- Host Panel -->
+    <div class="card" id="hostPanel">
+      <h2 style="margin-top: 0; font-size: 1.05rem;">Host Peer</h2>
+      <div class="row">
+        <button id="btnCreateRoom">1. Create Room</button>
+        <button id="btnHostConnect" class="secondary" disabled>2. Connect WS</button>
+        <button id="btnApproveGuest" disabled>3. Approve Guest</button>
+        <button id="btnHostReconnect" class="secondary" disabled>Reconnect WS</button>
+      </div>
+      <div id="hostInfo" style="margin-top: 8px; font-size: 0.8rem; color: #cbd5e1; word-break: break-all;"></div>
+
+      <div class="row">
+        <select id="payloadSizeSelect">
+          <option value="16384">16 KiB</option>
+          <option value="1048576">1 MiB</option>
+          <option value="10485760">10 MiB</option>
+          <option value="104857600">100 MiB</option>
+        </select>
+        <button id="btnSendDeterministic" disabled>Send Deterministic Payload</button>
+        <button id="btnCancelTransfer" class="danger" disabled>Cancel</button>
+      </div>
+
+      <div class="diag" id="hostDiag">
+        <div><span>Signaling:</span> <strong id="hostWsState">idle</strong></div>
+        <div><span>ICE:</span> <strong id="hostIceState">new</strong></div>
+        <div><span>WebRTC:</span> <strong id="hostRtcState">new</strong></div>
+        <div><span>Control DC:</span> <strong id="hostCtrlDcState">closed</strong></div>
+        <div><span>Media DC:</span> <strong id="hostMediaDcState">closed</strong></div>
+        <div><span>Candidate:</span> <strong id="hostCandidateType">n/a</strong></div>
+        <div><span>RTT (ms):</span> <strong id="hostRtt">n/a</strong></div>
+        <div><span>Buffered:</span> <strong id="hostBuffered">0</strong></div>
+        <div><span>Bytes Sent:</span> <strong id="hostBytesSent">0</strong></div>
+        <div><span>Throughput:</span> <strong id="hostThroughput">n/a</strong></div>
+        <div><span>Sender SHA-256:</span> <strong id="hostSha256">n/a</strong></div>
+        <div><span>Last Error:</span> <strong id="hostError">none</strong></div>
+      </div>
+      <pre id="hostLog"></pre>
+    </div>
+
+    <!-- Guest Panel -->
+    <div class="card" id="guestPanel">
+      <h2 style="margin-top: 0; font-size: 1.05rem;">Guest Peer</h2>
+      <div class="row">
+        <input id="joinPin" type="text" maxlength="4" placeholder="PIN" style="width: 70px;" />
+        <button id="btnJoinRoom">1. Join by PIN</button>
+      </div>
+      <div class="row">
+        <input id="joinQrToken" type="text" placeholder="QR Token" style="width: 210px;" />
+        <button id="btnJoinQr" class="secondary">Join by QR</button>
+      </div>
+      <div class="row">
+        <button id="btnGuestConnect" class="secondary" disabled>2. Connect WS</button>
+        <button id="btnGuestReconnect" class="secondary" disabled>Reconnect WS</button>
+      </div>
+      <div id="guestInfo" style="margin-top: 8px; font-size: 0.8rem; color: #cbd5e1; word-break: break-all;"></div>
+
+      <div class="diag" id="guestDiag">
+        <div><span>Signaling:</span> <strong id="guestWsState">idle</strong></div>
+        <div><span>ICE:</span> <strong id="guestIceState">new</strong></div>
+        <div><span>WebRTC:</span> <strong id="guestRtcState">new</strong></div>
+        <div><span>Control DC:</span> <strong id="guestCtrlDcState">closed</strong></div>
+        <div><span>Media DC:</span> <strong id="guestMediaDcState">closed</strong></div>
+        <div><span>Candidate:</span> <strong id="guestCandidateType">n/a</strong></div>
+        <div><span>RTT (ms):</span> <strong id="guestRtt">n/a</strong></div>
+        <div><span>Bytes Recv:</span> <strong id="guestBytesRecv">0</strong></div>
+        <div><span>Duration (ms):</span> <strong id="guestDuration">n/a</strong></div>
+        <div><span>Throughput:</span> <strong id="guestThroughput">n/a</strong></div>
+        <div><span>Receiver SHA-256:</span> <strong id="guestSha256">n/a</strong></div>
+        <div><span>Integrity:</span> <strong id="guestIntegrity">n/a</strong></div>
+        <div><span>Last Error:</span> <strong id="guestError">none</strong></div>
+      </div>
+      <pre id="guestLog"></pre>
+    </div>
+  </div>
+
+  <script type="module" src="./harness.js"></script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+:root {
+  /* Warm Studio V4 — Matte Industrial Surface Hierarchy */
+  --fs-bg: #0E0E0E;
+  --fs-panel: #171717;
+  --fs-elevated: #242424;
+  --fs-elevated-hover: #2C2C2C;
+  --fs-inset: #0B0B0B;
+
+  /* Hairline Borders */
+  --fs-border: #262626;
+  --fs-border-elevated: #363636;
+  --fs-border-subtle: rgba(255, 255, 255, 0.06);
+
+  /* Typography Ink */
+  --fs-text-primary: #EDEDED;
+  --fs-text-secondary: #B3B3B3;
+  --fs-text-muted: #888888;
+  --fs-text-dim: #5A5A5A;
+
+  /* Purposeful Semantic Accents */
+  --fs-accent: #FF5A1F;
+  --fs-accent-hover: #FF6F3B;
+  --fs-accent-active: #E04A14;
+  --fs-accent-subtle: rgba(255, 90, 31, 0.12);
+
+  /* Connection & Status */
+  --fs-connected: #22C55E;
+  --fs-connected-subtle: rgba(34, 197, 94, 0.14);
+  --fs-warning: #F59E0B;
+  --fs-warning-subtle: rgba(245, 158, 11, 0.14);
+  --fs-danger: #EF4444;
+  --fs-danger-subtle: rgba(239, 68, 68, 0.14);
+
+  /* Restrained Physical Shadows */
+  --fs-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.5), 0 12px 32px rgba(0, 0, 0, 0.45);
+  --fs-shadow-dock: 0 8px 32px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --fs-shadow-keycap: inset 0 2px 4px rgba(0, 0, 0, 0.65), 0 1px 0 rgba(255, 255, 255, 0.04);
+
+  /* Radii — Tactile, never bubbly */
+  --fs-radius-sm: 6px;
+  --fs-radius-md: 10px;
+  --fs-radius-lg: 14px;
+  --fs-radius-xl: 18px;
+
+  /* Motion */
+  --fs-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --fs-duration-fast: 140ms;
+  --fs-duration-base: 220ms;
+}

@@ -1,0 +1,24 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022"],
+    "types": ["@cloudflare/workers-types"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": false,
+    "noImplicitOverride": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "baseUrl": ".",
+    "paths": {
+      "@filestream/protocol": ["../packages/protocol/index.ts"],
+      "@filestream/protocol/*": ["../packages/protocol/*.ts"],
+      "zod": ["./node_modules/zod/index.d.ts"]
+    }
+  },
+  "include": ["src/**/*.ts", "tests/**/*.ts", "../packages/protocol/**/*.ts"]
+}

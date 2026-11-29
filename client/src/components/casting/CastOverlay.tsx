@@ -1,0 +1,277 @@
+import { AnimatePresence, motion } from "motion/react";
+import {
+  AlertCircle,
+  Cast,
+  Pause,
+  Play,
+  RotateCcw,
+  RotateCw,
+  Square,
+  Volume2,
+  VolumeX,
+  X,
+} from "lucide-react";
+import React from "react";
+import { useCasting } from "../../hooks/useCasting.js";
+import { useReducedMotion } from "../../hooks/useReducedMotion.js";
+import { formatDuration } from "../../utils/format.js";
+import { Button } from "../ui/Primitives.js";
+
+export const CastOverlay: React.FC = () => {
+  const reducedMotion = useReducedMotion();
+  const {
+    snapshot,
+    incoming,
+    remoteState,
+    castError,
+    clearCastError,
+    acceptIncoming,
+    declineIncoming,
+    remotePlay,
+    remotePause,
+    remoteSeek,
+    remoteSetVolume,
+    stopCasting,
+    cancelCast,
+    completeAutoplayGesture,
+  } = useCasting();
+
+  const isControllerActive =
+    snapshot.role === "controller" &&
+    snapshot.state !== "idle" &&
+    snapshot.state !== "ended";
+
+  const isReceiverAutoplayBlocked =
+    snapshot.role === "receiver" && snapshot.autoplayBlocked;
+
+  const isPreparing =
+    snapshot.state === "requesting" ||
+    snapshot.state === "awaiting-approval" ||
+    snapshot.state === "preparing" ||
+    snapshot.state === "committing";
+
+  const pos = remoteState?.positionSec ?? snapshot.actualPositionSec ?? 0;
+  const dur =
+    remoteState?.durationSec ??
+    (snapshot.media?.durationMs ? snapshot.media.durationMs / 1000 : 0);
+  const isPlaying = remoteState?.state === "playing" || snapshot.state === "active";
+  const isMuted = remoteState?.muted ?? false;
+  const volume = remoteState?.volume ?? 1;
+
+  return (
+    <>
+      {/* Incoming Cast Request Banner */}
+      <AnimatePresence>
+        {incoming && (
+          <motion.div
+            initial={reducedMotion ? false : { opacity: 0, y: -12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={reducedMotion ? undefined : { opacity: 0, y: -12 }}
+            className="fixed top-16 right-4 left-4 sm:left-auto sm:w-[380px] z-50 p-4 rounded-[12px] bg-[#171717] border border-[#363636] shadow-[0_16px_48px_rgba(0,0,0,0.75)]"
+            role="alertdialog"
+            aria-label="Incoming cast request"
+            data-testid="incoming-cast-banner"
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-[8px] bg-[#FF5A1F]/15 text-[#FF5A1F] flex items-center justify-center shrink-0">
+                <Cast className="w-4 h-4" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="text-xs font-mono-tech uppercase tracking-wider text-[#888888]">
+                  Incoming cast
+                </div>
+                <div className="mt-0.5 text-sm font-medium text-[#EDEDED] truncate">
+                  {incoming.filename}
+                </div>
+                <div className="mt-3 flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    onClick={() => void acceptIncoming(incoming.castSessionId)}
+                    data-testid="btn-accept-cast"
+                  >
+                    Accept
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => declineIncoming(incoming.castSessionId)}
+                    data-testid="btn-decline-cast"
+                  >
+                    Decline
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Receiver Autoplay Gesture Prompt */}
+      <AnimatePresence>
+        {isReceiverAutoplayBlocked && (
+          <motion.div
+            initial={reducedMotion ? false : { opacity: 0, scale: 0.96 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={reducedMotion ? undefined : { opacity: 0, scale: 0.96 }}
+            className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-3 rounded-[12px] bg-[#171717] border border-[#FF5A1F] shadow-[0_12px_36px_rgba(0,0,0,0.75)] flex items-center gap-3"
+            data-testid="cast-autoplay-prompt"
+          >
+            <span className="text-xs text-[#EDEDED]">
+              Browser paused autoplay on this device.
+            </span>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              onClick={() => void completeAutoplayGesture()}
+              data-testid="btn-complete-autoplay"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" />
+              <span>Start playback</span>
+            </Button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Controller Remote Playback Dock */}
+      <AnimatePresence>
+        {isControllerActive && (
+          <motion.div
+            initial={reducedMotion ? false : { opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={reducedMotion ? undefined : { opacity: 0, y: 16 }}
+            className="fixed bottom-16 md:bottom-4 right-4 left-4 sm:left-auto sm:w-[390px] z-40 p-3.5 rounded-[12px] bg-[#171717]/95 backdrop-blur-md border border-[#363636] shadow-[0_16px_48px_rgba(0,0,0,0.75)]"
+            data-testid="cast-controller-hud"
+          >
+            <div className="flex items-center justify-between gap-2 mb-2.5">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-2 h-2 rounded-full bg-[#FF5A1F] shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-xs font-medium text-[#EDEDED] truncate">
+                    {snapshot.media?.filename ?? "Casting"}
+                  </div>
+                  <div className="text-[11px] font-mono-tech text-[#888888]">
+                    {isPreparing
+                      ? snapshot.state === "awaiting-approval"
+                        ? "Waiting for approval…"
+                        : "Preparing destination…"
+                      : snapshot.autoplayBlocked
+                      ? "Waiting for gesture on destination"
+                      : snapshot.state === "buffering"
+                      ? "Buffering on destination…"
+                      : "Casting to connected device"}
+                  </div>
+                </div>
+              </div>
+
+              {isPreparing ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => cancelCast()}
+                  data-testid="btn-cancel-cast"
+                >
+                  Cancel
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="danger"
+                  size="sm"
+                  onClick={() => stopCasting()}
+                  aria-label="Stop casting"
+                  data-testid="btn-stop-cast"
+                >
+                  <Square className="w-3 h-3 fill-current" />
+                  <span>Stop</span>
+                </Button>
+              )}
+            </div>
+
+            {!isPreparing && (
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#262626]">
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => void remoteSeek(Math.max(0, pos - 10))}
+                    aria-label="Remote skip back 10s"
+                    className="w-8 h-8 rounded-[6px] flex items-center justify-center text-[#B3B3B3] hover:text-[#EDEDED] hover:bg-[#242424]"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void (isPlaying ? remotePause() : remotePlay())}
+                    aria-label={isPlaying ? "Remote pause" : "Remote play"}
+                    data-testid="btn-remote-play-pause"
+                    className="w-8 h-8 rounded-[6px] flex items-center justify-center bg-[#FF5A1F] text-[#0E0E0E] hover:bg-[#FF6F3B]"
+                  >
+                    {isPlaying ? (
+                      <Pause className="w-3.5 h-3.5 fill-current" />
+                    ) : (
+                      <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void remoteSeek(pos + 10)}
+                    aria-label="Remote skip forward 10s"
+                    className="w-8 h-8 rounded-[6px] flex items-center justify-center text-[#B3B3B3] hover:text-[#EDEDED] hover:bg-[#242424]"
+                  >
+                    <RotateCw className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="font-mono-tech text-[11px] text-[#888888] tabular-nums">
+                  {formatDuration(pos)}
+                  {dur > 0 ? ` / ${formatDuration(dur)}` : ""}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void remoteSetVolume(volume, !isMuted)}
+                  aria-label={isMuted ? "Unmute remote" : "Mute remote"}
+                  className="w-8 h-8 rounded-[6px] flex items-center justify-center text-[#B3B3B3] hover:text-[#EDEDED] hover:bg-[#242424]"
+                >
+                  {isMuted ? (
+                    <VolumeX className="w-3.5 h-3.5" />
+                  ) : (
+                    <Volume2 className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              </div>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Cast Error Toast */}
+      <AnimatePresence>
+        {castError && (
+          <motion.div
+            initial={reducedMotion ? false : { opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={reducedMotion ? undefined : { opacity: 0, y: 12 }}
+            role="alert"
+            className="fixed bottom-4 left-4 z-50 max-w-sm p-3 rounded-[10px] bg-[#241616] border border-[#7F1D1D] flex items-center gap-2.5 text-xs text-[#FCA5A5] shadow-lg"
+          >
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span className="flex-1">{castError}</span>
+            <button
+              type="button"
+              onClick={clearCastError}
+              aria-label="Dismiss cast error"
+              className="text-[#9CA3AF] hover:text-[#EDEDED]"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>
+  );
+};
