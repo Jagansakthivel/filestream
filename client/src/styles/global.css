@@ -2,74 +2,46 @@
 @import "./tokens.css";
 @import "./typography.css";
 
-@theme {
-  --color-studio-bg: #0E0E0E;
-  --color-studio-panel: #171717;
-  --color-studio-elevated: #242424;
-  --color-studio-border: #262626;
-  --color-studio-border-elevated: #363636;
-  --color-studio-text: #EDEDED;
-  --color-studio-muted: #888888;
-  --color-studio-accent: #FF5A1F;
-  --color-studio-connected: #22C55E;
-  --font-sans: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+html,
+body,
+#root {
+  min-height: 100%;
+  background-color: var(--fs-bg);
+  color: var(--fs-text);
+  overflow-x: hidden;
 }
 
-@layer base {
-  html,
-  body,
-  #root {
-    height: 100%;
-    min-height: 100dvh;
-    background-color: var(--fs-bg);
-    color: var(--fs-text-primary);
-    selection-background-color: var(--fs-accent-subtle);
-  }
-
-  ::selection {
-    background-color: rgba(255, 90, 31, 0.25);
-    color: #EDEDED;
-  }
-
-  *:focus-visible {
-    outline: 2px solid var(--fs-accent);
-    outline-offset: 2px;
-  }
-
-  button:not(:disabled),
-  [role="button"]:not([aria-disabled="true"]) {
-    cursor: pointer;
-  }
+body {
+  margin: 0;
+  transition: background-color 220ms ease, color 220ms ease;
 }
 
-/* Tactile recessed keycap surface */
-.fs-keycap {
-  background-color: var(--fs-inset);
-  border: 1px solid var(--fs-border);
-  box-shadow: var(--fs-shadow-keycap);
+.theme-surface-transition {
+  transition: background-color 220ms ease, border-color 220ms ease, color 220ms ease;
 }
 
-/* Restrained scrollbar */
+/* Custom subtle scrollbars */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
 }
-
 ::-webkit-scrollbar-track {
   background: transparent;
 }
-
 ::-webkit-scrollbar-thumb {
-  background: #262626;
-  border-radius: 9999px;
+  background: var(--fs-border);
+  border-radius: 999px;
 }
-
 ::-webkit-scrollbar-thumb:hover {
-  background: #363636;
+  background: var(--fs-text-secondary);
 }
 
-/* Respect reduced motion globally */
+/* Accessible focus ring */
+:focus-visible {
+  outline: 2px solid var(--fs-accent);
+  outline-offset: 2px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -81,11 +53,27 @@
   }
 }
 
-html[data-reduced-motion="true"] *,
-html[data-reduced-motion="true"] *::before,
-html[data-reduced-motion="true"] *::after {
+[data-reduced-motion="on"] *,
+[data-reduced-motion="on"] *::before,
+[data-reduced-motion="on"] *::after {
   animation-duration: 0.01ms !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
   scroll-behavior: auto !important;
+}
+
+/* Uiverse-inspired loading bar pulse */
+@keyframes fs-pulse-bar {
+  0%, 100% {
+    transform: scaleY(0.45);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.fs-loader-bar {
+  animation: fs-pulse-bar 0.9s ease-in-out infinite;
 }

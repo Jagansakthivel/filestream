@@ -32,6 +32,7 @@ export class BlobPlayback extends TypedEventEmitter<BlobPlaybackEvents> {
   private status: PlaybackStatus = "idle";
   private lastError: string | null = null;
   private videoEl: HTMLVideoElement | null = null;
+  private videoBindAbort: AbortController | null = null;
 
   constructor(
     private readonly rangeManager: RangeRequestManager,
@@ -56,26 +57,33 @@ export class BlobPlayback extends TypedEventEmitter<BlobPlaybackEvents> {
   }
 
   bindVideoElement(videoEl: HTMLVideoElement): void {
+    if (this.videoBindAbort) {
+      this.videoBindAbort.abort();
+    }
+    const abort = new AbortController();
+    this.videoBindAbort = abort;
+    const opts = { signal: abort.signal };
+
     this.videoEl = videoEl;
     videoEl.addEventListener("play", () => {
       this.status = "playing";
       this.emit("stateChange", this.getSnapshot());
-    });
+    }, opts);
     videoEl.addEventListener("pause", () => {
       if (this.status !== "ended") {
         this.status = "paused";
         this.emit("stateChange", this.getSnapshot());
       }
-    });
+    }, opts);
     videoEl.addEventListener("ended", () => {
       this.status = "ended";
       this.emit("stateChange", this.getSnapshot());
-    });
+    }, opts);
     videoEl.addEventListener("error", () => {
       this.status = "error";
       this.lastError = "Video element playback error";
       this.emit("stateChange", this.getSnapshot());
-    });
+    }, opts);
   }
 
   async load(item: MediaItem): Promise<PlaybackSnapshot> {
@@ -175,6 +183,10 @@ export class BlobPlayback extends TypedEventEmitter<BlobPlaybackEvents> {
   destroy(): void {
     this.cancelPending();
     this.revokeCurrent();
+    if (this.videoBindAbort) {
+      this.videoBindAbort.abort();
+      this.videoBindAbort = null;
+    }
     this.videoEl = null;
     this.removeAllListeners();
   }

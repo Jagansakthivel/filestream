@@ -1,14 +1,23 @@
-import { ChevronDown, ChevronRight, X } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  Laptop,
+  LogOut,
+  Monitor,
+  Moon,
+  Sun,
+  Wrench,
+  X,
+} from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import React, { useEffect, useState } from "react";
 import { useEngine } from "../../app/providers/EngineProvider.js";
-import type { EngineDiagnosticsSnapshot } from "../../core/diagnostics/PerformanceMonitor.js";
 import type { ConnectionPhase } from "../../hooks/useConnectionState.js";
-import {
-  type ReducedMotionPreference,
-  useUIStore,
-} from "../../stores/useUIStore.js";
-import { formatBytes, formatRate } from "../../utils/format.js";
-import { Button, Kbd } from "../ui/Primitives.js";
+import { useReducedMotion } from "../../hooks/useReducedMotion.js";
+import { useTheme } from "../../hooks/useTheme.js";
+import { useUIStore, type ThemePreference } from "../../stores/useUIStore.js";
+import { Button } from "../ui/Primitives.js";
+import { ToggleSwitch } from "../ui/UiverseControls.js";
 
 interface SettingsDrawerProps {
   open: boolean;
@@ -18,6 +27,16 @@ interface SettingsDrawerProps {
   onDisconnect: () => void;
 }
 
+const THEME_OPTIONS: Array<{
+  value: ThemePreference;
+  label: string;
+  icon: React.ReactNode;
+}> = [
+  { value: "light", label: "Light", icon: <Sun className="w-3.5 h-3.5" /> },
+  { value: "dark", label: "Dark", icon: <Moon className="w-3.5 h-3.5" /> },
+  { value: "system", label: "System", icon: <Monitor className="w-3.5 h-3.5" /> },
+];
+
 export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   open,
   onClose,
@@ -26,30 +45,22 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   onDisconnect,
 }) => {
   const engine = useEngine();
+  const reducedMotion = useReducedMotion();
+  const { preference: themePref, setPreference: setThemePref } = useTheme();
+
   const deviceName = useUIStore((s) => s.deviceName);
   const setDeviceName = useUIStore((s) => s.setDeviceName);
-  const reducedMotion = useUIStore((s) => s.reducedMotion);
+  const reducedMotionPref = useUIStore((s) => s.reducedMotion);
   const setReducedMotion = useUIStore((s) => s.setReducedMotion);
   const diagnosticsExpanded = useUIStore((s) => s.diagnosticsExpanded);
   const setDiagnosticsExpanded = useUIStore((s) => s.setDiagnosticsExpanded);
+  const serverUrl = useUIStore((s) => s.serverUrl);
 
-  const [diag, setDiag] = useState<EngineDiagnosticsSnapshot | null>(null);
+  const [draftName, setDraftName] = useState(deviceName);
 
   useEffect(() => {
-    if (!open || !diagnosticsExpanded) return;
-    let cancelled = false;
-    const poll = () => {
-      void engine.getDiagnostics().then((snap) => {
-        if (!cancelled) setDiag(snap);
-      });
-    };
-    poll();
-    const id = setInterval(poll, 1000);
-    return () => {
-      cancelled = true;
-      clearInterval(id);
-    };
-  }, [open, diagnosticsExpanded, engine]);
+    setDraftName(deviceName);
+  }, [deviceName, open]);
 
   useEffect(() => {
     if (!open) return;
@@ -60,195 +71,213 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, onClose]);
 
-  if (!open) return null;
-
-  const progDiag = engine.playback.progressivePlayback.getDiagnostics();
-  const seekDiag = engine.playback.progressivePlayback.getSeekDiagnostics();
-  const castSnap = engine.casting.getSnapshot();
+  const snap = engine.session.getSnapshot();
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/65 backdrop-blur-xs"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Settings and diagnostics"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      data-testid="settings-drawer"
-    >
-      <div className="w-full max-w-[380px] h-full bg-[#171717] border-l border-[#262626] flex flex-col overflow-hidden">
-        <div className="h-14 px-5 border-b border-[#262626] flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-[#EDEDED]">Settings</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close settings"
-            data-testid="btn-close-settings"
-            className="w-8 h-8 rounded-[8px] flex items-center justify-center text-[#888888] hover:text-[#EDEDED] hover:bg-[#242424]"
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          initial={reducedMotion ? false : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={reducedMotion ? undefined : { opacity: 0 }}
+          transition={{ duration: 0.14 }}
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={onClose}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Settings"
+          data-testid="settings-panel"
+        >
+          <motion.div
+            initial={reducedMotion ? false : { scale: 0.97, opacity: 0, y: 8 }}
+            animate={{ scale: 1, opacity: 1, y: 0 }}
+            exit={reducedMotion ? undefined : { scale: 0.97, opacity: 0, y: 8 }}
+            transition={{ duration: 0.16 }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[440px] max-h-[86vh] overflow-y-auto rounded-[20px] bg-[var(--fs-surface)] border border-[var(--fs-border)] shadow-[var(--fs-shadow-popover)] p-6 space-y-5 theme-surface-transition"
           >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto p-5 space-y-6">
-          {/* Device Name */}
-          <section className="space-y-2">
-            <label
-              htmlFor="fs-device-name"
-              className="block text-xs font-medium text-[#B3B3B3]"
-            >
-              Device name
-            </label>
-            <input
-              id="fs-device-name"
-              type="text"
-              value={deviceName}
-              onChange={(e) => setDeviceName(e.target.value)}
-              maxLength={32}
-              className="w-full h-9 px-3 rounded-[8px] bg-[#0B0B0B] border border-[#262626] text-sm text-[#EDEDED] focus:border-[#363636] focus:outline-none"
-            />
-          </section>
-
-          {/* Connection Info */}
-          <section className="space-y-2">
-            <div className="text-xs font-medium text-[#B3B3B3]">Connection</div>
-            <div className="p-3 rounded-[10px] bg-[#0B0B0B] border border-[#262626] space-y-1.5 text-xs">
-              <div className="flex justify-between">
-                <span className="text-[#888888]">Status</span>
-                <span className="font-mono-tech text-[#EDEDED]">{phase}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#888888]">Peer ID</span>
-                <span className="font-mono-tech text-[#EDEDED] tabular-nums">
-                  {remotePeerId ?? "None"}
-                </span>
-              </div>
-            </div>
-            {phase !== "idle" && phase !== "disconnected" && (
-              <Button
+            {/* Header */}
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="font-display text-lg font-semibold text-[var(--fs-text)]">
+                Settings
+              </h2>
+              <button
                 type="button"
-                variant="danger"
-                size="sm"
-                className="w-full"
-                onClick={() => {
-                  onDisconnect();
-                  onClose();
-                }}
+                onClick={onClose}
+                aria-label="Close settings"
+                className="w-8 h-8 rounded-[9px] flex items-center justify-center text-[var(--fs-text-secondary)] hover:text-[var(--fs-text)] hover:bg-[var(--fs-elevated)] cursor-pointer"
               >
-                Disconnect session
-              </Button>
-            )}
-          </section>
-
-          {/* Reduced Motion */}
-          <section className="space-y-2">
-            <div className="text-xs font-medium text-[#B3B3B3]">Motion</div>
-            <div className="grid grid-cols-3 gap-1.5 p-1 rounded-[10px] bg-[#0B0B0B] border border-[#262626]">
-              {(["system", "on", "off"] as ReducedMotionPreference[]).map((pref) => (
-                <button
-                  key={pref}
-                  type="button"
-                  onClick={() => setReducedMotion(pref)}
-                  className={`h-7 rounded-[7px] text-xs font-medium capitalize transition-colors ${
-                    reducedMotion === pref
-                      ? "bg-[#242424] text-[#EDEDED] border border-[#363636]"
-                      : "text-[#888888] hover:text-[#EDEDED]"
-                  }`}
-                >
-                  {pref === "on" ? "Reduced" : pref === "off" ? "Full" : "System"}
-                </button>
-              ))}
+                <X className="w-4 h-4" />
+              </button>
             </div>
-          </section>
 
-          {/* Keyboard Shortcuts */}
-          <section className="space-y-2">
-            <div className="text-xs font-medium text-[#B3B3B3]">
-              Theater shortcuts
-            </div>
-            <div className="p-3 rounded-[10px] bg-[#0B0B0B] border border-[#262626] space-y-2 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-[#888888]">Play / Pause</span>
-                <Kbd>Space</Kbd>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-[#888888]">Skip ±10s</span>
-                <div className="flex gap-1">
-                  <Kbd>←</Kbd>
-                  <Kbd>→</Kbd>
-                </div>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-[#888888]">Fullscreen</span>
-                <Kbd>F</Kbd>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-[#888888]">Mute</span>
-                <Kbd>M</Kbd>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-[#888888]">Exit theater</span>
-                <Kbd>Esc</Kbd>
-              </div>
-            </div>
-          </section>
-
-          {/* Optional Advanced Diagnostics */}
-          <section className="space-y-2">
-            <button
-              type="button"
-              onClick={() => setDiagnosticsExpanded(!diagnosticsExpanded)}
-              data-testid="btn-toggle-diagnostics"
-              className="w-full flex items-center justify-between text-xs font-medium text-[#B3B3B3] hover:text-[#EDEDED]"
-            >
-              <span>Advanced diagnostics</span>
-              {diagnosticsExpanded ? (
-                <ChevronDown className="w-4 h-4" />
-              ) : (
-                <ChevronRight className="w-4 h-4" />
-              )}
-            </button>
-
-            {diagnosticsExpanded && diag && (
-              <div
-                className="p-3 rounded-[10px] bg-[#0B0B0B] border border-[#262626] space-y-1.5 text-[11px] font-mono-tech tabular-nums"
-                data-testid="diagnostics-panel"
+            {/* Device Name */}
+            <div className="space-y-1.5">
+              <label
+                htmlFor="settings-device-name"
+                className="text-xs font-medium text-[var(--fs-text-secondary)] flex items-center gap-1.5"
               >
-                <DiagRow label="ICE state" value={diag.iceState} />
-                <DiagRow label="Candidate" value={diag.selectedCandidateType ?? "n/a"} />
-                <DiagRow
-                  label="Measured RTT"
-                  value={diag.rttMs !== null ? `${diag.rttMs.toFixed(1)} ms` : "n/a"}
-                />
-                <DiagRow label="WebRTC state" value={diag.rtcState} />
-                <DiagRow label="Throughput" value={formatRate(diag.throughputBytesPerSec ?? 0)} />
-                <DiagRow label="Bytes recv" value={formatBytes(diag.bytesReceived)} />
-                <DiagRow
-                  label="Playback buffer"
-                  value={`${progDiag.bufferAheadSec.toFixed(1)} s`}
-                />
-                <DiagRow
-                  label="Seek latency"
-                  value={
-                    seekDiag.seekLatencyMs !== null
-                      ? `${seekDiag.seekLatencyMs.toFixed(0)} ms`
-                      : "n/a"
+                <Laptop className="w-3.5 h-3.5" />
+                <span>Device name</span>
+              </label>
+              <input
+                id="settings-device-name"
+                type="text"
+                value={draftName}
+                onChange={(e) => setDraftName(e.target.value)}
+                onBlur={() => setDeviceName(draftName)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    setDeviceName(draftName);
+                    (e.target as HTMLInputElement).blur();
                   }
-                />
-                <DiagRow label="Casting state" value={`${castSnap.state} (${castSnap.role})`} />
+                }}
+                className="w-full h-10 px-3 rounded-[10px] bg-[var(--fs-bg)] border border-[var(--fs-border)] text-[13px] text-[var(--fs-text)] focus:outline-none focus:border-[var(--fs-accent)]"
+              />
+            </div>
+
+            {/* Appearance (Light / Dark / System) */}
+            <div className="space-y-2">
+              <div className="text-xs font-medium text-[var(--fs-text-secondary)]">
+                Appearance
+              </div>
+              <div className="grid grid-cols-3 gap-1.5 p-1 rounded-[12px] bg-[var(--fs-elevated)] border border-[var(--fs-border)]">
+                {THEME_OPTIONS.map((opt) => {
+                  const active = themePref === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setThemePref(opt.value)}
+                      data-testid={`theme-option-${opt.value}`}
+                      className={`flex items-center justify-center gap-1.5 h-8 rounded-[9px] text-xs font-medium transition-colors cursor-pointer ${
+                        active
+                          ? "bg-[var(--fs-surface)] text-[var(--fs-text)] shadow-sm border border-[var(--fs-border)]"
+                          : "text-[var(--fs-text-secondary)] hover:text-[var(--fs-text)]"
+                      }`}
+                    >
+                      {opt.icon}
+                      <span>{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Motion Preference */}
+            <div className="border-t border-[var(--fs-border)]/70 pt-3">
+              <ToggleSwitch
+                checked={reducedMotionPref === "on"}
+                onChange={(checked) => setReducedMotion(checked ? "on" : "system")}
+                label="Reduce motion"
+                description="Minimize interface transitions and animations"
+                testId="toggle-reduced-motion"
+              />
+            </div>
+
+            {/* Keyboard Shortcuts */}
+            <div className="border-t border-[var(--fs-border)]/70 pt-4 space-y-2">
+              <div className="text-xs font-medium text-[var(--fs-text-secondary)]">
+                Keyboard shortcuts
+              </div>
+              <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
+                <ShortcutRow keys="Space" label="Play / Pause" />
+                <ShortcutRow keys="← / →" label="Skip 10s" />
+                <ShortcutRow keys="F" label="Fullscreen" />
+                <ShortcutRow keys="M" label="Mute" />
+                <ShortcutRow keys="Esc" label="Close viewer" />
+              </div>
+            </div>
+
+            {/* Troubleshooting (Collapsed by default) */}
+            <div className="border-t border-[var(--fs-border)]/70 pt-3">
+              <button
+                type="button"
+                onClick={() => setDiagnosticsExpanded(!diagnosticsExpanded)}
+                data-testid="btn-toggle-troubleshooting"
+                className="w-full flex items-center justify-between py-1.5 text-xs font-medium text-[var(--fs-text-secondary)] hover:text-[var(--fs-text)] cursor-pointer"
+              >
+                <span className="flex items-center gap-2">
+                  <Wrench className="w-3.5 h-3.5" />
+                  <span>Troubleshooting</span>
+                </span>
+                {diagnosticsExpanded ? (
+                  <ChevronDown className="w-4 h-4" />
+                ) : (
+                  <ChevronRight className="w-4 h-4" />
+                )}
+              </button>
+
+              {diagnosticsExpanded && (
+                <div
+                  className="mt-2.5 p-3 rounded-[12px] bg-[var(--fs-bg)] border border-[var(--fs-border)] space-y-1.5 font-mono-tech text-[11px] text-[var(--fs-text-secondary)]"
+                  data-testid="troubleshooting-details"
+                >
+                  <div className="flex justify-between gap-2">
+                    <span>Phase</span>
+                    <span className="text-[var(--fs-text)]">{phase}</span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span>ICE / RTC</span>
+                    <span className="text-[var(--fs-text)]">
+                      {snap.iceState} / {snap.rtcState}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span>Channels</span>
+                    <span className="text-[var(--fs-text)]">
+                      {snap.controlChannelState} / {snap.mediaChannelState}
+                    </span>
+                  </div>
+                  {remotePeerId && (
+                    <div className="flex justify-between gap-2">
+                      <span>Peer ID</span>
+                      <span className="text-[var(--fs-text)] truncate max-w-[180px]">
+                        {remotePeerId}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex justify-between gap-2">
+                    <span>Signaling</span>
+                    <span className="text-[var(--fs-text)] truncate max-w-[200px]">
+                      {serverUrl}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Disconnect */}
+            {remotePeerId && (
+              <div className="border-t border-[var(--fs-border)]/70 pt-4">
+                <Button
+                  type="button"
+                  variant="danger"
+                  size="md"
+                  onClick={() => {
+                    onDisconnect();
+                    onClose();
+                  }}
+                  data-testid="btn-settings-disconnect"
+                  className="w-full"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Disconnect device</span>
+                </Button>
               </div>
             )}
-          </section>
-        </div>
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 };
 
-const DiagRow: React.FC<{ label: string; value: string }> = ({ label, value }) => (
-  <div className="flex items-center justify-between gap-2">
-    <span className="text-[#888888]">{label}</span>
-    <span className="text-[#EDEDED]">{value}</span>
+const ShortcutRow: React.FC<{ keys: string; label: string }> = ({ keys, label }) => (
+  <div className="flex items-center justify-between gap-2 py-0.5">
+    <span className="text-[var(--fs-text-secondary)]">{label}</span>
+    <kbd className="px-1.5 py-0.5 rounded-[6px] bg-[var(--fs-elevated)] border border-[var(--fs-border)] font-mono-tech text-[10px] text-[var(--fs-text)]">
+      {keys}
+    </kbd>
   </div>
 );

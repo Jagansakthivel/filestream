@@ -54,15 +54,14 @@ describe("Phase 6 Production UI Unit Tests", () => {
     );
 
     expect(screen.getByText("FileStream")).toBeTruthy();
-    expect(screen.getByText("Direct P2P")).toBeTruthy();
-    expect(screen.getByText("Built by Jagan Sakthivel")).toBeTruthy();
+    expect(screen.getByText("Connected")).toBeTruthy();
     fireEvent.click(screen.getByTestId("btn-disconnect"));
     expect(onDisconnect).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByTestId("btn-open-settings"));
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
   });
 
-  it("renders PairingHub with 4-digit PIN keycaps, Join with a PIN, and host approval dialog", () => {
+  it("renders PairingHub with 4-digit PIN keycaps, Join with a code, and host approval dialog", () => {
     const onApprove = vi.fn(async () => {});
     const onDecline = vi.fn(async () => {});
     render(
@@ -91,9 +90,9 @@ describe("Phase 6 Production UI Unit Tests", () => {
       />
     );
 
-    expect(screen.getByText("Connect devices")).toBeTruthy();
+    expect(screen.getByText("Connect your devices.")).toBeTruthy();
     expect(screen.getByTestId("pairing-pin-display").textContent).toBe("4829");
-    expect(screen.getByText("Device wants to connect")).toBeTruthy();
+    expect(screen.getByText("Another device wants to connect")).toBeTruthy();
     fireEvent.click(screen.getByTestId("btn-approve-guest"));
     expect(onApprove).toHaveBeenCalledTimes(1);
   });

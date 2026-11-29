@@ -1,17 +1,15 @@
-import { AnimatePresence, motion } from "motion/react";
 import {
   AlertCircle,
   Check,
-  Copy,
   KeyRound,
   RefreshCw,
   ShieldCheck,
-  Smartphone,
-  UserCheck,
   X,
 } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import QRCode from "qrcode";
 import React, { useEffect, useRef, useState } from "react";
+import { FileStreamMark } from "../../assets/FileStreamMark.js";
 import type { RoomSessionInfo } from "../../core/connection/ConnectionState.js";
 import type {
   ConnectionErrorInfo,
@@ -19,8 +17,13 @@ import type {
   PendingGuestInfo,
 } from "../../hooks/useConnectionState.js";
 import { useReducedMotion } from "../../hooks/useReducedMotion.js";
-import { formatCountdown } from "../../utils/format.js";
-import { Button, Dialog } from "../ui/Primitives.js";
+import { Button } from "../ui/Primitives.js";
+import {
+  CopyCheckButton,
+  LoadingPulse,
+  PinKeycap,
+} from "../ui/UiverseControls.js";
+import { DeviceBridgeIllustration } from "./DeviceBridgeIllustration.js";
 
 interface PairingHubProps {
   phase: ConnectionPhase;
@@ -53,52 +56,45 @@ export const PairingHub: React.FC<PairingHubProps> = ({
 }) => {
   const reducedMotion = useReducedMotion();
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
-  const [copiedPin, setCopiedPin] = useState(false);
-  const [nowMs, setNowMs] = useState(() => Date.now());
-  const [isRegenerating, setIsRegenerating] = useState(false);
-
-  // PIN entry state (4 individual digits)
   const [pinDigits, setPinDigits] = useState<string[]>(["", "", "", ""]);
-  const [joinError, setJoinError] = useState<string | null>(null);
-  const [isSubmittingPin, setIsSubmittingPin] = useState(false);
-  const digitRefs = useRef<Array<HTMLInputElement | null>>([]);
+  const [joiningBusy, setJoiningBusy] = useState(false);
+  const [approvalBusy, setApprovalBusy] = useState(false);
+  const [regenBusy, setRegenBusy] = useState(false);
+  const pinInputRefs = useRef<Array<HTMLInputElement | null>>([]);
   const autoCreatedRef = useRef(false);
 
-  // Auto-create host room on initial idle load if not joining via QR
+  // Auto-create room on initial mount so QR & 4-digit code appear immediately
   useEffect(() => {
     if (autoCreatedRef.current) return;
-    if (phase === "idle" && !session && !joinModalOpen) {
-      const hasQr =
-        typeof window !== "undefined" &&
-        new URLSearchParams(window.location.search).has("qr");
-      if (!hasQr) {
-        autoCreatedRef.current = true;
-        void onCreateRoom().catch(() => {
-          // error surfaced via errorInfo
-        });
-      }
+    if (!session && phase === "idle" && !errorInfo) {
+      autoCreatedRef.current = true;
+      void onCreateRoom().catch(() => {
+        // Error surfaced via errorInfo
+      });
     }
-  }, [phase, session, joinModalOpen, onCreateRoom]);
+  }, [session, phase, errorInfo, onCreateRoom]);
 
-  // Generate real QR code from qrToken + production-compatible origin (never host credentials!)
+  // Generate QR code from the actual invitation token & origin
   useEffect(() => {
     if (!session?.qrToken || typeof window === "undefined") {
       setQrDataUrl(null);
       return;
     }
-    const inviteUrl = `${window.location.origin}/?qr=${encodeURIComponent(session.qrToken)}`;
     let cancelled = false;
-    QRCode.toDataURL(inviteUrl, {
-      width: 196,
+    const url = new URL(window.location.origin + window.location.pathname);
+    url.searchParams.set("qr", session.qrToken);
+
+    QRCode.toDataURL(url.toString(), {
+      width: 200,
       margin: 1,
-      color: {
-        dark: "#EDEDED",
-        light: "#0E0E0E",
-      },
       errorCorrectionLevel: "M",
+      color: {
+        dark: "#111211",
+        light: "#FFFFFF",
+      },
     })
-      .then((url) => {
-        if (!cancelled) setQrDataUrl(url);
+      .then((dataUrl) => {
+        if (!cancelled) setQrDataUrl(dataUrl);
       })
       .catch(() => {
         if (!cancelled) setQrDataUrl(null);
@@ -109,435 +105,445 @@ export const PairingHub: React.FC<PairingHubProps> = ({
     };
   }, [session?.qrToken]);
 
-  // Countdown tick for PIN expiry
   useEffect(() => {
-    if (!session?.pinExpiresAt) return;
-    setNowMs(Date.now());
-    const id = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [session?.pinExpiresAt]);
-
-  const handleCopyPin = async () => {
-    if (!session?.pin) return;
-    try {
-      await navigator.clipboard.writeText(session.pin);
-      setCopiedPin(true);
-      setTimeout(() => setCopiedPin(false), 1800);
-    } catch {
-      // Clipboard fallback ignored
+    if (joinModalOpen) {
+      setPinDigits(["", "", "", ""]);
+      setTimeout(() => pinInputRefs.current[0]?.focus(), 60);
     }
-  };
+  }, [joinModalOpen]);
 
-  const handleRegenerate = async () => {
-    setIsRegenerating(true);
-    try {
-      await onRegeneratePin();
-    } finally {
-      setIsRegenerating(false);
-    }
-  };
+  const pinChars = session?.pin ? session.pin.split("").slice(0, 4) : ["—", "—", "—", "—"];
 
-  const handleDigitChange = (idx: number, val: string) => {
-    const cleaned = val.replace(/\D/g, "");
+  const handlePinDigitChange = (idx: number, raw: string) => {
+    const cleaned = raw.replace(/\D/g, "");
     if (!cleaned) {
       const next = [...pinDigits];
       next[idx] = "";
       setPinDigits(next);
       return;
     }
-
     if (cleaned.length > 1) {
-      // Handle paste of 4 digits
       const chars = cleaned.slice(0, 4).split("");
       const next = ["", "", "", ""];
       chars.forEach((c, i) => {
         next[i] = c;
       });
       setPinDigits(next);
-      const focusIdx = Math.min(chars.length, 3);
-      digitRefs.current[focusIdx]?.focus();
+      const focusIdx = Math.min(3, chars.length);
+      pinInputRefs.current[focusIdx]?.focus();
       return;
     }
-
     const next = [...pinDigits];
     next[idx] = cleaned;
     setPinDigits(next);
-    setJoinError(null);
     if (idx < 3) {
-      digitRefs.current[idx + 1]?.focus();
+      pinInputRefs.current[idx + 1]?.focus();
     }
   };
 
-  const handleDigitKeyDown = (idx: number, e: React.KeyboardEvent<HTMLInputElement>) => {
+  const handlePinKeyDown = (idx: number, e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Backspace" && !pinDigits[idx] && idx > 0) {
-      digitRefs.current[idx - 1]?.focus();
+      pinInputRefs.current[idx - 1]?.focus();
+    } else if (e.key === "Enter" && pinDigits.every((d) => d.length === 1)) {
+      void submitPinJoin();
     }
   };
 
-  const submitPin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const pin = pinDigits.join("");
-    if (pin.length !== 4) {
-      setJoinError("Enter all 4 digits of the room PIN.");
-      return;
-    }
-    setIsSubmittingPin(true);
-    setJoinError(null);
+  const submitPinJoin = async () => {
+    const code = pinDigits.join("");
+    if (code.length !== 4 || joiningBusy) return;
+    setJoiningBusy(true);
     try {
-      await onJoinWithPin(pin);
+      await onJoinWithPin(code);
       onSetJoinModalOpen(false);
-    } catch (err) {
-      setJoinError(err instanceof Error ? err.message : "Failed to join room");
     } finally {
-      setIsSubmittingPin(false);
+      setJoiningBusy(false);
     }
   };
 
-  const pinChars = session?.pin ? session.pin.split("") : ["–", "–", "–", "–"];
-  const isPinExpired =
-    Boolean(session?.pinExpiresAt) && (session?.pinExpiresAt ?? 0) <= nowMs;
-  const countdownText = formatCountdown(session?.pinExpiresAt, nowMs);
+  const handleApprove = async () => {
+    setApprovalBusy(true);
+    try {
+      await onApproveGuest();
+    } finally {
+      setApprovalBusy(false);
+    }
+  };
 
-  const isEstablishing =
-    phase === "connecting" || phase === "establishing-channel" || phase === "reconnecting";
+  const handleDecline = async () => {
+    setApprovalBusy(true);
+    try {
+      await onDeclineGuest();
+    } finally {
+      setApprovalBusy(false);
+    }
+  };
+
+  const handleRegenerate = async () => {
+    if (regenBusy) return;
+    setRegenBusy(true);
+    try {
+      await onRegeneratePin();
+    } finally {
+      setRegenBusy(false);
+    }
+  };
+
+  const isConnectingFlow =
+    phase === "joining" ||
+    phase === "awaiting-approval" ||
+    phase === "connecting" ||
+    phase === "establishing-channel" ||
+    phase === "reconnecting";
+
+  const statusText =
+    phase === "creating-room"
+      ? "Preparing your code..."
+      : phase === "waiting-for-peer"
+        ? "Waiting for another device..."
+        : phase === "joining"
+          ? "Checking code..."
+          : phase === "awaiting-approval"
+            ? "Waiting for approval on the other device..."
+            : phase === "connecting" || phase === "establishing-channel"
+              ? "Connecting devices..."
+              : phase === "reconnecting"
+                ? "Reconnecting..."
+                : phase === "expired"
+                  ? "This code expired"
+                  : null;
 
   return (
-    <div className="w-full max-w-[440px] mx-auto px-4 py-6 sm:py-10 flex flex-col items-center">
-      {/* Main Tactile Pairing Card */}
-      <motion.section
-        initial={reducedMotion ? false : { opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-        aria-label="Device pairing"
-        className="w-full bg-[#171717] border border-[#262626] rounded-[14px] p-5 sm:p-6 shadow-[0_12px_32px_rgba(0,0,0,0.45)]"
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h1 className="text-[18px] font-semibold tracking-tight text-[#EDEDED]">
-              Connect devices
-            </h1>
-            <p className="mt-1 text-xs text-[#888888]">
-              Scan QR or enter the 4-digit room PIN on your other device.
-            </p>
-          </div>
-          {session?.role === "host" && (
-            <span className="shrink-0 inline-flex items-center gap-1.5 px-2 py-1 rounded-[6px] bg-[#242424] border border-[#363636] text-[11px] font-mono-tech text-[#B3B3B3]">
-              HOST
-            </span>
-          )}
-        </div>
-
-        {/* Error Alert */}
-        {errorInfo && (
-          <div
-            role="alert"
-            className="mt-4 p-3 rounded-[10px] bg-[#241616] border border-[#7F1D1D] flex items-start gap-2.5 text-xs"
-          >
-            <AlertCircle className="w-4 h-4 text-[#F87171] shrink-0 mt-0.5" />
-            <div className="flex-1 min-w-0">
-              <div className="font-semibold text-[#FCA5A5]">{errorInfo.title}</div>
-              <div className="mt-0.5 text-[#D1D5DB] leading-relaxed">{errorInfo.message}</div>
+    <div className="flex-1 flex items-center justify-center px-4 py-6 sm:px-6 md:py-10">
+      <div className="w-full max-w-[1040px] grid grid-cols-1 md:grid-cols-[1.08fr_0.92fr] gap-5 md:gap-7 items-stretch">
+        {/* Left Hero Column (V6 Asymmetrical Editorial Composition) */}
+        <motion.section
+          initial={reducedMotion ? false : { opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.24 }}
+          className="rounded-[24px] bg-[var(--fs-hero)] border border-[var(--fs-border)]/80 p-6 sm:p-9 flex flex-col justify-between gap-6 theme-surface-transition"
+        >
+          <div className="space-y-5">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[var(--fs-surface)]/80 border border-[var(--fs-border)] text-xs font-medium text-[var(--fs-text-secondary)]">
+              <FileStreamMark size={16} />
+              <span>Private device link</span>
             </div>
-            <button
-              type="button"
-              onClick={onClearError}
-              aria-label="Dismiss error"
-              className="text-[#9CA3AF] hover:text-[#EDEDED]"
+
+            <div className="space-y-3">
+              <h1 className="font-display text-[32px] sm:text-[42px] md:text-[44px] font-semibold leading-[1.08] text-[var(--fs-text)]">
+                Connect your devices.
+              </h1>
+              <p className="text-[15px] sm:text-base leading-relaxed text-[var(--fs-text-secondary)] max-w-[38ch]">
+                Browse photos and watch videos straight from your phone or computer — full quality, no cloud upload.
+              </p>
+            </div>
+          </div>
+
+          <div className="hidden md:flex items-center justify-center pt-2">
+            <DeviceBridgeIllustration isConnected={phase === "connected"} />
+          </div>
+        </motion.section>
+
+        {/* Right Pairing Action Column */}
+        <motion.section
+          initial={reducedMotion ? false : { opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.24, delay: 0.04 }}
+          className="rounded-[24px] bg-[var(--fs-surface)] border border-[var(--fs-border)] shadow-[var(--fs-shadow-card)] p-6 sm:p-8 flex flex-col justify-between gap-6 theme-surface-transition"
+        >
+          {/* Error Banner */}
+          {errorInfo && (
+            <div
+              role="alert"
+              data-testid="pairing-error-banner"
+              className="rounded-[14px] bg-[var(--fs-danger-bg)] border border-[var(--fs-danger-border)] p-4 flex items-start gap-3"
             >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
+              <AlertCircle className="w-4 h-4 text-[var(--fs-danger)] shrink-0 mt-0.5" />
+              <div className="flex-1 min-w-0">
+                <div className="text-[13px] font-semibold text-[var(--fs-text)]">
+                  {errorInfo.title}
+                </div>
+                <p className="text-xs text-[var(--fs-text-secondary)] mt-0.5 leading-relaxed">
+                  {errorInfo.message}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  onClearError();
+                  void onCreateRoom();
+                }}
+                className="text-xs font-medium text-[var(--fs-accent)] hover:underline shrink-0 cursor-pointer"
+              >
+                Try again
+              </button>
+            </div>
+          )}
 
-        {/* Guest Awaiting Approval State */}
-        {phase === "awaiting-approval" || phase === "joining" ? (
-          <div className="mt-6 py-8 px-4 rounded-[10px] bg-[#0B0B0B] border border-[#262626] text-center">
-            <Smartphone className="w-7 h-7 text-[#FF5A1F] mx-auto mb-3" />
-            <div className="text-sm font-medium text-[#EDEDED]">
-              {phase === "joining" ? "Joining room…" : "Waiting for host approval"}
+          {/* Connecting / Awaiting Approval Overlay State */}
+          {isConnectingFlow ? (
+            <div className="flex-1 flex flex-col items-center justify-center text-center py-10 space-y-4">
+              <div className="w-14 h-14 rounded-2xl bg-[var(--fs-elevated)] border border-[var(--fs-border)] flex items-center justify-center">
+                <LoadingPulse className="h-5" />
+              </div>
+              <div className="space-y-1">
+                <h2 className="font-display text-xl font-semibold text-[var(--fs-text)]">
+                  {statusText || "Connecting..."}
+                </h2>
+                <p className="text-xs text-[var(--fs-text-secondary)] max-w-[28ch] mx-auto">
+                  Keep both devices open while they connect.
+                </p>
+              </div>
             </div>
-            <p className="mt-1.5 text-xs text-[#888888]">
-              Accept the connection prompt on the host device to open the direct P2P channel.
-            </p>
-          </div>
-        ) : isEstablishing ? (
-          <div className="mt-6 py-8 px-4 rounded-[10px] bg-[#0B0B0B] border border-[#262626] text-center">
-            <ShieldCheck className="w-7 h-7 text-[#22C55E] mx-auto mb-3" />
-            <div className="text-sm font-medium text-[#EDEDED]">
-              {phase === "establishing-channel"
-                ? "Establishing secure P2P channel…"
-                : phase === "reconnecting"
-                ? "Reconnecting signaling…"
-                : "Connecting to peer…"}
+          ) : phase === "expired" ? (
+            <div className="flex-1 flex flex-col items-center justify-center text-center py-10 space-y-4">
+              <h2 className="font-display text-xl font-semibold text-[var(--fs-text)]">
+                This code expired
+              </h2>
+              <p className="text-xs text-[var(--fs-text-secondary)] max-w-[30ch]">
+                Generate a fresh code to connect a new device.
+              </p>
+              <Button variant="primary" onClick={() => void onCreateRoom()}>
+                <RefreshCw className="w-4 h-4" />
+                <span>New code</span>
+              </Button>
             </div>
-            <p className="mt-1.5 text-xs font-mono-tech text-[#888888]">
-              ICE negotiation &amp; WebRTC DataChannel handshake
-            </p>
-          </div>
-        ) : phase === "connected" ? (
-          <div className="mt-6 py-8 px-4 rounded-[10px] bg-[#0B0B0B] border border-[#22C55E]/40 text-center">
-            <div className="w-9 h-9 rounded-full bg-[#22C55E]/15 text-[#22C55E] flex items-center justify-center mx-auto mb-3">
-              <Check className="w-5 h-5" />
-            </div>
-            <div className="text-sm font-medium text-[#EDEDED]">Devices paired</div>
-            <p className="mt-1 text-xs text-[#888888]">
-              Direct WebRTC DataChannels are open.
-            </p>
-          </div>
-        ) : (
-          <>
-            {/* QR Code with Neutral Scanner Brackets */}
-            <div className="mt-5 flex flex-col items-center">
-              <div className="relative p-3.5 bg-[#0E0E0E] border border-[#262626] rounded-[12px]">
-                {/* Neutral corner scanner brackets */}
-                <span className="absolute top-1.5 left-1.5 w-3 h-3 border-t-2 border-l-2 border-[#5A5A5A] rounded-tl-[2px]" aria-hidden="true" />
-                <span className="absolute top-1.5 right-1.5 w-3 h-3 border-t-2 border-r-2 border-[#5A5A5A] rounded-tr-[2px]" aria-hidden="true" />
-                <span className="absolute bottom-1.5 left-1.5 w-3 h-3 border-b-2 border-l-2 border-[#5A5A5A] rounded-bl-[2px]" aria-hidden="true" />
-                <span className="absolute bottom-1.5 right-1.5 w-3 h-3 border-b-2 border-r-2 border-[#5A5A5A] rounded-br-[2px]" aria-hidden="true" />
+          ) : (
+            <>
+              {/* QR Pairing */}
+              <div className="flex flex-col items-center text-center space-y-3">
+                <div className="text-sm font-medium text-[var(--fs-text)]">
+                  Scan to connect
+                </div>
 
-                {qrDataUrl ? (
-                  <img
-                    src={qrDataUrl}
-                    alt="QR code to pair another device with this FileStream room"
-                    width={176}
-                    height={176}
-                    className="block rounded-[6px]"
-                    data-testid="pairing-qr-image"
-                  />
-                ) : (
-                  <div className="w-[176px] h-[176px] flex items-center justify-center text-xs font-mono-tech text-[#888888]">
-                    {phase === "creating-room" ? "Creating room…" : "QR unavailable"}
+                <div
+                  className="p-3 rounded-[18px] bg-white border border-[var(--fs-border)] shadow-[var(--fs-shadow-sm)]"
+                  data-testid="pairing-qr-box"
+                >
+                  {qrDataUrl ? (
+                    <img
+                      src={qrDataUrl}
+                      alt="Scan this QR code to connect your device"
+                      className="w-[164px] h-[164px] sm:w-[176px] sm:h-[176px] block"
+                    />
+                  ) : (
+                    <div className="w-[164px] h-[164px] sm:w-[176px] sm:h-[176px] flex items-center justify-center bg-[#F8F7F3] rounded-[10px]">
+                      <LoadingPulse />
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Divider */}
+              <div className="flex items-center gap-3">
+                <div className="flex-1 h-px bg-[var(--fs-border)]" />
+                <span className="text-xs text-[var(--fs-text-secondary)]">
+                  Or use this code
+                </span>
+                <div className="flex-1 h-px bg-[var(--fs-border)]" />
+              </div>
+
+              {/* 4 Physical Keycaps + Copy + Regenerate */}
+              <div className="flex flex-col items-center gap-3.5">
+                <div
+                  className="flex items-center justify-center gap-2.5 sm:gap-3"
+                  data-testid="pairing-pin-display"
+                  aria-label={session?.pin ? `Connection code ${session.pin}` : "Generating code"}
+                >
+                  {pinChars.map((digit, i) => (
+                    <PinKeycap key={i} digit={digit} index={i} />
+                  ))}
+                </div>
+
+                <div className="flex items-center justify-center gap-2 flex-wrap">
+                  {session?.pin && (
+                    <CopyCheckButton
+                      value={session.pin}
+                      label="Copy code"
+                      copiedLabel="Copied"
+                      testId="btn-copy-pin"
+                    />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void handleRegenerate()}
+                    disabled={!session || regenBusy}
+                    data-testid="btn-regenerate-pin"
+                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded-[10px] bg-[var(--fs-elevated)] border border-[var(--fs-border)] text-xs font-medium text-[var(--fs-text-secondary)] hover:text-[var(--fs-text)] active:translate-y-[1px] transition-all cursor-pointer disabled:opacity-45"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${regenBusy ? "animate-spin" : ""}`} />
+                    <span>New code</span>
+                  </button>
+                </div>
+
+                {statusText && (
+                  <div className="flex items-center gap-2 text-xs text-[var(--fs-text-secondary)] pt-0.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--fs-accent)] animate-pulse" />
+                    <span>{statusText}</span>
                   </div>
                 )}
               </div>
-            </div>
 
-            {/* 12px divider clearance */}
-            <div className="my-3 flex items-center gap-3">
-              <div className="h-px flex-1 bg-[#262626]" />
-              <span className="text-[11px] font-mono-tech uppercase tracking-wider text-[#5A5A5A]">
-                Room PIN
-              </span>
-              <div className="h-px flex-1 bg-[#262626]" />
-            </div>
+              {/* Join with a PIN button */}
+              <div className="pt-2 border-t border-[var(--fs-border)]/70">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="lg"
+                  onClick={() => onSetJoinModalOpen(true)}
+                  data-testid="btn-open-join-pin"
+                  className="w-full"
+                >
+                  <KeyRound className="w-4 h-4 text-[var(--fs-accent)]" />
+                  <span>Join with a code</span>
+                </Button>
+              </div>
+            </>
+          )}
+        </motion.section>
+      </div>
 
-            {/* Four 56px Recessed Room PIN Keycaps */}
-            <div
-              className="flex items-center justify-center gap-2.5"
-              aria-label={session?.pin ? `Room PIN ${session.pin.split("").join(" ")}` : "Room PIN"}
-              data-testid="pairing-pin-display"
+      {/* Host Approval Modal */}
+      <AnimatePresence>
+        {phase === "approval-required" && pendingGuest && (
+          <motion.div
+            initial={reducedMotion ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={reducedMotion ? undefined : { opacity: 0 }}
+            className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Approve connecting device"
+            data-testid="host-approval-dialog"
+          >
+            <motion.div
+              initial={reducedMotion ? false : { scale: 0.96, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={reducedMotion ? undefined : { scale: 0.96, opacity: 0 }}
+              transition={{ duration: 0.16 }}
+              className="w-full max-w-[380px] rounded-[20px] bg-[var(--fs-surface)] border border-[var(--fs-border)] shadow-[var(--fs-shadow-popover)] p-6 space-y-5"
             >
-              {pinChars.map((digit, index) => (
-                <div
-                  key={index}
-                  className="w-[56px] h-[56px] fs-keycap rounded-[10px] flex items-center justify-center overflow-hidden"
-                >
-                  <AnimatePresence mode="popLayout" initial={false}>
-                    <motion.span
-                      key={`${index}-${digit}`}
-                      initial={reducedMotion ? false : { y: 8, opacity: 0 }}
-                      animate={{ y: 0, opacity: 1 }}
-                      exit={reducedMotion ? undefined : { y: -8, opacity: 0 }}
-                      transition={{ duration: 0.14 }}
-                      className="font-mono-tech text-[24px] font-semibold text-[#EDEDED] tabular-nums"
-                    >
-                      {digit}
-                    </motion.span>
-                  </AnimatePresence>
+              <div className="flex items-start gap-3.5">
+                <div className="w-10 h-10 rounded-xl bg-[var(--fs-hero)] border border-[var(--fs-border)] flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-5 h-5 text-[var(--fs-accent)]" />
                 </div>
-              ))}
-            </div>
-
-            {/* PIN Actions & Expiry Countdown */}
-            <div className="mt-3.5 flex items-center justify-between gap-2 text-xs">
-              <div className="font-mono-tech tabular-nums text-[#888888]">
-                {session?.pinExpiresAt ? (
-                  <span className={isPinExpired ? "text-[#F87171]" : ""}>
-                    {isPinExpired ? "PIN expired" : `Expires in ${countdownText}`}
-                  </span>
-                ) : (
-                  <span>Generating…</span>
-                )}
+                <div className="space-y-1">
+                  <h2 className="font-display text-lg font-semibold text-[var(--fs-text)]">
+                    Another device wants to connect
+                  </h2>
+                  <p className="text-[13px] text-[var(--fs-text-secondary)] leading-relaxed">
+                    Allow this device to browse your shared photos and videos?
+                  </p>
+                </div>
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center justify-end gap-2.5">
                 <Button
                   type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleCopyPin}
-                  disabled={!session?.pin}
-                  data-testid="btn-copy-pin"
-                  aria-label="Copy room PIN"
+                  variant="secondary"
+                  disabled={approvalBusy}
+                  onClick={() => void handleDecline()}
+                  data-testid="btn-decline-guest"
                 >
-                  {copiedPin ? (
-                    <>
-                      <Check className="w-3.5 h-3.5 text-[#22C55E]" />
-                      <span className="text-[#22C55E]">Copied</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>Copy</span>
-                    </>
-                  )}
+                  Decline
                 </Button>
-
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleRegenerate}
-                  disabled={!session?.pin || isRegenerating}
-                  data-testid="btn-regenerate-pin"
-                  aria-label="Regenerate room PIN"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isRegenerating ? "animate-spin" : ""}`} />
-                  <span>New PIN</span>
-                </Button>
-              </div>
-            </div>
-
-            {/* Primary Secondary Action: Dark Elevated Join with a PIN */}
-            <div className="mt-4 pt-4 border-t border-[#262626] flex flex-col gap-2">
-              <Button
-                type="button"
-                variant="secondary"
-                size="lg"
-                className="w-full"
-                onClick={() => {
-                  setPinDigits(["", "", "", ""]);
-                  setJoinError(null);
-                  onSetJoinModalOpen(true);
-                }}
-                data-testid="btn-open-join-pin"
-              >
-                <KeyRound className="w-4 h-4 text-[#EDEDED]" />
-                <span>Join with a PIN</span>
-              </Button>
-
-              {(phase === "expired" || phase === "failed" || phase === "disconnected") && (
                 <Button
                   type="button"
                   variant="primary"
-                  size="lg"
-                  className="w-full"
-                  onClick={() => void onCreateRoom()}
-                  data-testid="btn-create-new-room"
+                  disabled={approvalBusy}
+                  onClick={() => void handleApprove()}
+                  data-testid="btn-approve-guest"
                 >
-                  Create new room
+                  <Check className="w-4 h-4" />
+                  <span>{approvalBusy ? "Connecting..." : "Allow"}</span>
                 </Button>
-              )}
-            </div>
-          </>
-        )}
-
-        {/* Useful Local Connection Information */}
-        <div className="mt-4 pt-3 border-t border-[#262626]/70 flex items-center justify-between text-[11px] font-mono-tech text-[#888888]">
-          <span>Signaling: {typeof window !== "undefined" ? window.location.host : "local"}</span>
-          <span>WebRTC DataChannel</span>
-        </div>
-      </motion.section>
-
-      {/* Host Approval Dialog */}
-      <Dialog
-        open={Boolean(pendingGuest)}
-        onClose={() => void onDeclineGuest()}
-        title="Device wants to connect"
-        description="Approve only if you initiated this pairing from your other device."
-      >
-        {pendingGuest && (
-          <div className="space-y-4">
-            <div className="p-3 rounded-[10px] bg-[#0B0B0B] border border-[#262626] flex items-center gap-3">
-              <div className="w-9 h-9 rounded-[8px] bg-[#242424] border border-[#363636] flex items-center justify-center shrink-0">
-                <UserCheck className="w-4 h-4 text-[#FF5A1F]" />
               </div>
-              <div className="min-w-0">
-                <div className="text-sm font-medium text-[#EDEDED] truncate">
-                  Peer {pendingGuest.peerId.slice(0, 12)}
-                </div>
-                <div className="text-xs font-mono-tech text-[#888888]">
-                  Method: {pendingGuest.joinMethod === "qr" ? "QR invitation" : "4-digit PIN"}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2">
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => void onDeclineGuest()}
-                data-testid="btn-decline-guest"
-              >
-                Decline
-              </Button>
-              <Button
-                type="button"
-                variant="primary"
-                onClick={() => void onApproveGuest()}
-                data-testid="btn-approve-guest"
-              >
-                Approve device
-              </Button>
-            </div>
-          </div>
+            </motion.div>
+          </motion.div>
         )}
-      </Dialog>
+      </AnimatePresence>
 
-      {/* Join with a PIN Dialog */}
-      <Dialog
-        open={joinModalOpen}
-        onClose={() => onSetJoinModalOpen(false)}
-        title="Join with a PIN"
-        description="Enter the 4-digit room PIN shown on the host device."
-      >
-        <form onSubmit={submitPin} className="space-y-4">
-          <div className="flex items-center justify-center gap-3">
-            {pinDigits.map((digit, idx) => (
-              <input
-                key={idx}
-                ref={(el) => {
-                  digitRefs.current[idx] = el;
-                }}
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                maxLength={4}
-                value={digit}
-                onChange={(e) => handleDigitChange(idx, e.target.value)}
-                onKeyDown={(e) => handleDigitKeyDown(idx, e)}
-                aria-label={`PIN digit ${idx + 1}`}
-                data-testid={`join-pin-digit-${idx}`}
-                className="w-[56px] h-[56px] fs-keycap rounded-[10px] text-center font-mono-tech text-[24px] font-semibold text-[#EDEDED] tabular-nums focus:border-[#FF5A1F] focus:outline-none"
-              />
-            ))}
-          </div>
-
-          {joinError && (
-            <div role="alert" className="text-xs text-[#F87171] text-center">
-              {joinError}
-            </div>
-          )}
-
-          <div className="flex items-center justify-end gap-2 pt-1">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => onSetJoinModalOpen(false)}
+      {/* Join with a Code Modal */}
+      <AnimatePresence>
+        {joinModalOpen && (
+          <motion.div
+            initial={reducedMotion ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={reducedMotion ? undefined : { opacity: 0 }}
+            className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Enter 4-digit code"
+            data-testid="join-pin-modal"
+          >
+            <motion.div
+              initial={reducedMotion ? false : { scale: 0.96, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={reducedMotion ? undefined : { scale: 0.96, opacity: 0 }}
+              transition={{ duration: 0.16 }}
+              className="w-full max-w-[380px] rounded-[20px] bg-[var(--fs-surface)] border border-[var(--fs-border)] shadow-[var(--fs-shadow-popover)] p-6 space-y-5"
             >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              disabled={isSubmittingPin}
-              data-testid="btn-submit-join-pin"
-            >
-              {isSubmittingPin ? "Connecting…" : "Connect"}
-            </Button>
-          </div>
-        </form>
-      </Dialog>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-lg font-semibold text-[var(--fs-text)]">
+                    Enter 4-digit code
+                  </h2>
+                  <p className="text-xs text-[var(--fs-text-secondary)] mt-1">
+                    Type the code shown on your other device.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onSetJoinModalOpen(false)}
+                  aria-label="Close"
+                  className="w-8 h-8 rounded-[8px] flex items-center justify-center text-[var(--fs-text-secondary)] hover:text-[var(--fs-text)] hover:bg-[var(--fs-elevated)] cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-center gap-3 py-1">
+                {pinDigits.map((digit, idx) => (
+                  <input
+                    key={idx}
+                    ref={(el) => {
+                      pinInputRefs.current[idx] = el;
+                    }}
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={4}
+                    value={digit}
+                    onChange={(e) => handlePinDigitChange(idx, e.target.value)}
+                    onKeyDown={(e) => handlePinKeyDown(idx, e)}
+                    aria-label={`Code digit ${idx + 1}`}
+                    data-testid={`pin-input-${idx}`}
+                    className="w-13 h-15 rounded-[12px] bg-[var(--fs-bg)] border border-[var(--fs-border)] shadow-[var(--fs-shadow-keycap)] text-center font-mono-tech text-2xl font-semibold text-[var(--fs-text)] focus:outline-none focus:border-[var(--fs-accent)]"
+                  />
+                ))}
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => onSetJoinModalOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  disabled={!pinDigits.every((d) => d.length === 1) || joiningBusy}
+                  onClick={() => void submitPinJoin()}
+                  data-testid="btn-submit-pin"
+                >
+                  {joiningBusy ? "Connecting..." : "Connect"}
+                </Button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

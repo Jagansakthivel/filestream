@@ -61,6 +61,8 @@ export class ProgressivePlayback extends TypedEventEmitter<ProgressivePlaybackEv
   private suppressSeekingUntilMs = 0;
   private monitorTimer: ReturnType<typeof setInterval> | null = null;
   private unsubscribers: Array<() => void> = [];
+  private videoBindAbort: AbortController | null = null;
+  private pendingNeedRange: { offset: number; length: number } | null = null;
 
   constructor(
     private readonly rangeManager: RangeRequestManager,
@@ -125,17 +127,24 @@ export class ProgressivePlayback extends TypedEventEmitter<ProgressivePlaybackEv
   }
 
   bindVideoElement(videoEl: HTMLVideoElement): void {
+    if (this.videoBindAbort) {
+      this.videoBindAbort.abort();
+    }
+    const abort = new AbortController();
+    this.videoBindAbort = abort;
+    const opts = { signal: abort.signal };
+
     this.videoEl = videoEl;
     videoEl.addEventListener("loadeddata", () => {
       if (this.mediaItem) this.diagnostics.recordFirstFrame();
-    });
+    }, opts);
     videoEl.addEventListener("playing", () => {
       if (!this.mediaItem) return;
       this.diagnostics.recordFirstPlayback();
       this.diagnostics.recordRebufferEnd();
       this.seekDiagnostics.recordSeekResumed(videoEl.currentTime);
       this.setState("playing");
-    });
+    }, opts);
     videoEl.addEventListener("pause", () => {
       if (!this.mediaItem) return;
       if (
@@ -146,14 +155,14 @@ export class ProgressivePlayback extends TypedEventEmitter<ProgressivePlaybackEv
       ) {
         this.setState("paused");
       }
-    });
+    }, opts);
     videoEl.addEventListener("waiting", () => {
       if (this.mediaItem && (this.state === "playing" || this.state === "buffering")) {
         this.diagnostics.recordRebufferStart();
         this.setState("stalled");
         void this.pumpBufferDemand();
       }
-    });
+    }, opts);
     videoEl.addEventListener("seeking", () => {
       if (
         !this.mediaItem ||
@@ -163,23 +172,23 @@ export class ProgressivePlayback extends TypedEventEmitter<ProgressivePlaybackEv
         return;
       }
       this.executeSeek(videoEl.currentTime);
-    });
+    }, opts);
     videoEl.addEventListener("seeked", () => {
       if (this.mediaItem && this.state === "seeking") {
         this.seekDiagnostics.recordSeekFirstFrame();
       }
-    });
+    }, opts);
     videoEl.addEventListener("ended", () => {
       if (this.mediaItem) {
         this.diagnostics.recordRebufferEnd();
         this.setState("ended");
       }
-    });
+    }, opts);
     videoEl.addEventListener("error", () => {
       if (this.mediaItem) {
         this.fail("MSE_DECODE_ERROR", "HTMLMediaElement decode error");
       }
-    });
+    }, opts);
   }
 
   private setState(next: ProgressivePlaybackState): void {
@@ -295,7 +304,11 @@ export class ProgressivePlayback extends TypedEventEmitter<ProgressivePlaybackEv
   }
 
   private async fetchSpecificRange(offset: number, length: number): Promise<void> {
-    if (!this.planner || this.fetchingRange) return;
+    if (!this.planner) return;
+    if (this.fetchingRange) {
+      this.pendingNeedRange = { offset, length };
+      return;
+    }
     const planned =
       this.state === "loading-metadata"
         ? this.planner.planMetadataJump(offset, length)
@@ -353,6 +366,11 @@ export class ProgressivePlayback extends TypedEventEmitter<ProgressivePlaybackEv
     } finally {
       if (gen === this.generation && this.seekGen.isCurrent(sg)) {
         this.fetchingRange = false;
+        const queued = this.pendingNeedRange;
+        this.pendingNeedRange = null;
+        if (queued) {
+          void this.fetchSpecificRange(queued.offset, queued.length);
+        }
       }
     }
   }
@@ -522,6 +540,10 @@ export class ProgressivePlayback extends TypedEventEmitter<ProgressivePlaybackEv
       !this.mediaItem ||
       this.awaitingSeekReady ||
       this.state === "idle" ||
+      this.state === "loading-metadata" ||
+      this.state === "checking-codecs" ||
+      this.state === "initializing" ||
+      this.state === "seeking" ||
       this.state === "error" ||
       this.state === "unsupported"
     ) {
@@ -703,12 +725,17 @@ export class ProgressivePlayback extends TypedEventEmitter<ProgressivePlaybackEv
       this.mediaItem = null;
     }
     this.fetchingRange = false;
+    this.pendingNeedRange = null;
   }
 
   destroy(): void {
     this.cancel();
     this.seekController.destroy();
     this.demuxer.destroy();
+    if (this.videoBindAbort) {
+      this.videoBindAbort.abort();
+      this.videoBindAbort = null;
+    }
     for (const unsub of this.unsubscribers) unsub();
     this.unsubscribers = [];
     this.videoEl = null;

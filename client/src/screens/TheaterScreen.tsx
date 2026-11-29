@@ -19,6 +19,7 @@ import { usePlayback } from "../hooks/usePlayback.js";
 import { useReducedMotion } from "../hooks/useReducedMotion.js";
 import { formatDuration } from "../utils/format.js";
 import { Button } from "../components/ui/Primitives.js";
+import { LoadingPulse } from "../components/ui/UiverseControls.js";
 
 interface TheaterScreenProps {
   item: MediaItem;
@@ -76,7 +77,7 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
     if (!mustStayVisible) {
       hideTimerRef.current = setTimeout(() => {
         setControlsVisible(false);
-      }, 2000);
+      }, 2200);
     }
   }, [mustStayVisible]);
 
@@ -170,7 +171,6 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isImage, onClose, revealControls, skipBy, toggleFullscreen, toggleMute, togglePlay]);
 
-  // Scrubbing pointer handlers on 3-layer timeline
   const computeTimeFromPointer = (clientX: number): number => {
     const rect = trackRef.current?.getBoundingClientRect();
     if (!rect || rect.width <= 0 || state.duration <= 0) return 0;
@@ -196,7 +196,6 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
     commitSeek(computeTimeFromPointer(e.clientX));
   };
 
-  // Double-tap skip zones for touch / mobile
   const handleStageTap = (e: React.MouseEvent<HTMLDivElement>) => {
     revealControls();
     if (isImage) return;
@@ -237,13 +236,13 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
         setControlsVisible(true);
       }}
       onBlurCapture={() => setIsInteractingWithDock(false)}
-      className="fixed inset-0 z-50 bg-[#0E0E0E] flex flex-col select-none"
+      className="fixed inset-0 z-50 bg-[#0C0D0C] text-[#F0F0E9] flex flex-col select-none"
       role="dialog"
       aria-modal="true"
-      aria-label={`Theater viewer: ${item.filename}`}
+      aria-label={`Viewing ${item.filename}`}
       data-testid="theater-screen"
     >
-      {/* Top Bar */}
+      {/* Minimal Top Bar */}
       <AnimatePresence>
         {controlsVisible && (
           <motion.header
@@ -251,23 +250,23 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
             animate={{ opacity: 1, y: 0 }}
             exit={reducedMotion ? undefined : { opacity: 0, y: -8 }}
             transition={{ duration: 0.16 }}
-            className="absolute top-0 inset-x-0 z-20 px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 bg-gradient-to-b from-black/80 to-transparent flex items-center justify-between gap-3"
+            className="absolute top-0 inset-x-0 z-20 px-4 sm:px-6 pt-[calc(0.85rem+env(safe-area-inset-top))] pb-6 bg-gradient-to-b from-black/80 via-black/40 to-transparent flex items-center justify-between gap-3"
           >
             <div className="min-w-0 flex items-center gap-3">
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Exit theater"
+                aria-label="Back to library"
                 data-testid="btn-exit-theater"
-                className="inline-flex items-center justify-center w-9 h-9 rounded-[8px] bg-[#171717]/90 border border-[#262626] text-[#EDEDED] hover:border-[#363636] shrink-0"
+                className="inline-flex items-center justify-center w-9 h-9 rounded-[10px] bg-[#191B19]/90 border border-[#363A34] text-[#F0F0E9] hover:bg-[#292D28] transition-colors shrink-0 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
               <div className="min-w-0">
-                <h2 className="text-sm font-medium text-[#EDEDED] truncate">
+                <h2 className="text-sm font-medium text-[#F0F0E9] truncate">
                   {item.filename}
                 </h2>
-                <div className="text-[11px] font-mono-tech text-[#888888]">
+                <div className="text-xs text-[#A7AAA1] truncate">
                   {sourceLabel}
                 </div>
               </div>
@@ -275,25 +274,25 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
 
             <div className="flex items-center gap-2 shrink-0">
               {isConnected && (
-                <Button
+                <button
                   type="button"
-                  variant="secondary"
-                  size="sm"
                   onClick={() => onCast(item, state.currentTime)}
                   data-testid="btn-theater-cast"
+                  className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[10px] bg-[#191B19]/90 border border-[#363A34] text-xs font-medium text-[#F0F0E9] hover:bg-[#292D28] transition-colors cursor-pointer"
                 >
-                  <Cast className="w-3.5 h-3.5 text-[#FF5A1F]" />
-                  <span>Push to device</span>
-                </Button>
+                  <Cast className="w-3.5 h-3.5 text-[#FF632A]" />
+                  <span className="hidden sm:inline">Push to device</span>
+                  <span className="sm:hidden">Cast</span>
+                </button>
               )}
             </div>
           </motion.header>
         )}
       </AnimatePresence>
 
-      {/* Edge-to-edge Media Canvas (~10px horizontal inset) */}
+      {/* Media-First Canvas */}
       <div
-        className="flex-1 min-h-0 px-[10px] py-2 flex items-center justify-center relative overflow-hidden"
+        className="flex-1 min-h-0 px-2 sm:px-4 py-2 flex items-center justify-center relative overflow-hidden"
         onClick={handleStageTap}
       >
         {isImage ? (
@@ -301,20 +300,23 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
             <img
               src={state.imageUrl}
               alt={item.filename}
-              className="max-w-full max-h-full w-auto h-auto object-contain rounded-[4px]"
+              className="max-w-full max-h-full w-auto h-auto object-contain rounded-[6px]"
               data-testid="theater-image"
             />
           ) : state.error ? (
             <ErrorOverlay message={state.error} onRetry={retry} />
           ) : (
-            <div className="text-xs font-mono-tech text-[#888888]">Loading photo…</div>
+            <div className="flex items-center gap-3 px-4 py-2.5 rounded-[12px] bg-[#191B19]/90 border border-[#363A34]">
+              <LoadingPulse />
+              <span className="text-xs text-[#F0F0E9]">Loading photo...</span>
+            </div>
           )
         ) : (
           <>
             <video
               ref={bindVideoRef}
               playsInline
-              className="max-w-full max-h-full w-auto h-auto object-contain rounded-[4px]"
+              className="max-w-full max-h-full w-auto h-auto object-contain rounded-[6px]"
               data-testid="theater-video"
             />
 
@@ -323,9 +325,28 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
                 className="pointer-events-none absolute inset-0 flex items-center justify-center"
                 data-testid="theater-buffering"
               >
-                <div className="px-3 py-1.5 rounded-[8px] bg-[#171717]/90 border border-[#262626] text-xs font-mono-tech text-[#EDEDED]">
-                  {state.status === "loading" ? "Loading stream…" : "Buffering…"}
+                <div className="flex items-center gap-2.5 px-3.5 py-2 rounded-[12px] bg-[#191B19]/90 border border-[#363A34] text-xs text-[#F0F0E9] shadow-lg">
+                  <LoadingPulse />
+                  <span>
+                    {state.status === "loading" ? "Loading video..." : "Buffering..."}
+                  </span>
                 </div>
+              </div>
+            )}
+
+            {state.autoplayBlocked && !state.error && (
+              <div className="absolute inset-0 flex items-center justify-center bg-black/40">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void togglePlay();
+                  }}
+                  className="inline-flex items-center gap-2.5 h-12 px-5 rounded-full bg-[#FF632A] text-[#111211] font-medium text-sm shadow-lg hover:bg-[#FF7645] cursor-pointer"
+                >
+                  <Play className="w-4 h-4 fill-current" />
+                  <span>Tap to play</span>
+                </button>
               </div>
             )}
 
@@ -333,8 +354,8 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
 
             {skipFeedback && (
               <div
-                className={`pointer-events-none absolute top-1/2 -translate-y-1/2 px-3 py-1.5 rounded-[8px] bg-[#171717]/90 border border-[#262626] text-xs font-mono-tech text-[#EDEDED] ${
-                  skipFeedback === "back" ? "left-8" : "right-8"
+                className={`pointer-events-none absolute top-1/2 -translate-y-1/2 px-3 py-1.5 rounded-[10px] bg-[#191B19]/90 border border-[#363A34] font-mono-tech text-xs text-[#F0F0E9] ${
+                  skipFeedback === "back" ? "left-6 sm:left-10" : "right-6 sm:right-10"
                 }`}
               >
                 {skipFeedback === "back" ? "-10s" : "+10s"}
@@ -344,7 +365,7 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
         )}
       </div>
 
-      {/* Floating Playback HUD (max 640px width, 16px horizontal padding, 12px backdrop blur) */}
+      {/* Dedicated Floating Transport Deck */}
       {!isImage && (
         <AnimatePresence>
           {controlsVisible && (
@@ -358,12 +379,12 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
               className="absolute bottom-[calc(1rem+env(safe-area-inset-bottom))] inset-x-0 z-20 flex justify-center px-3 pointer-events-none"
             >
               <div
-                className="pointer-events-auto w-full max-w-[640px] px-4 py-3 rounded-[14px] bg-[#171717]/85 backdrop-blur-[12px] border border-[#262626] shadow-[0_8px_32px_rgba(0,0,0,0.65)]"
+                className="pointer-events-auto w-full max-w-[660px] px-4 py-3 rounded-[16px] bg-[#171917]/90 backdrop-blur-md border border-[#363A34] shadow-[0_12px_36px_rgba(0,0,0,0.6)]"
                 data-testid="theater-hud"
               >
-                {/* 3-Layer Timeline: Unloaded -> Discontinuous Buffered Ranges -> Safety Orange Progress */}
+                {/* 3-Layer Precision Timeline */}
                 <div className="flex items-center gap-3 mb-2.5">
-                  <span className="text-[11px] font-mono-tech text-[#EDEDED] tabular-nums w-11 text-right shrink-0">
+                  <span className="text-[11px] font-mono-tech text-[#F0F0E9] w-11 text-right shrink-0">
                     {formatDuration(state.currentTime)}
                   </span>
 
@@ -390,9 +411,7 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
                     }}
                     className="relative flex-1 h-5 flex items-center cursor-pointer touch-none group"
                   >
-                    {/* Layer 1: Unloaded timeline */}
-                    <div className="w-full h-1.5 rounded-full bg-[#262626] overflow-hidden relative">
-                      {/* Layer 2: Actual discontinuous HTMLMediaElement.buffered ranges */}
+                    <div className="w-full h-1.5 rounded-full bg-[#292D28] overflow-hidden relative">
                       {state.duration > 0 &&
                         state.bufferedRanges.map((r, idx) => {
                           const leftPct = Math.max(0, (r.start / state.duration) * 100);
@@ -404,78 +423,40 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
                             <div
                               key={idx}
                               style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
-                              className="absolute inset-y-0 bg-[#525252]"
+                              className="absolute inset-y-0 bg-[#52574F]"
                               data-testid="buffered-segment"
                             />
                           );
                         })}
 
-                      {/* Layer 3: Safety Orange playback progress */}
                       <div
                         style={{ width: `${progressPct}%` }}
-                        className="absolute inset-y-0 left-0 bg-[#FF5A1F]"
+                        className="absolute inset-y-0 left-0 bg-[#FF632A]"
                         data-testid="playback-progress-bar"
                       />
                     </div>
 
-                    {/* Scrubber Thumb */}
                     <div
                       style={{ left: `${progressPct}%` }}
-                      className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-3 h-3 rounded-full bg-[#EDEDED] border border-[#0E0E0E] shadow-sm transition-transform group-hover:scale-110"
+                      className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full bg-[#F0F0E9] border-2 border-[#111211] shadow-sm transition-transform group-hover:scale-110"
                     />
                   </div>
 
-                  <span className="text-[11px] font-mono-tech text-[#888888] tabular-nums w-11 shrink-0">
+                  <span className="text-[11px] font-mono-tech text-[#A7AAA1] w-11 shrink-0">
                     {formatDuration(state.duration)}
                   </span>
                 </div>
 
-                {/* Controls Row */}
+                {/* Transport Row */}
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => skipBy(-10)}
-                      aria-label="Skip backward 10 seconds"
-                      data-testid="btn-skip-back"
-                      className="min-w-[40px] min-h-[40px] rounded-[8px] flex items-center justify-center text-[#B3B3B3] hover:text-[#EDEDED] hover:bg-[#242424]"
-                    >
-                      <RotateCcw className="w-4 h-4" />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => void togglePlay()}
-                      aria-label={state.status === "playing" ? "Pause" : "Play"}
-                      data-testid="btn-play-pause"
-                      className="min-w-[40px] min-h-[40px] rounded-[8px] flex items-center justify-center bg-[#FF5A1F] text-[#0E0E0E] hover:bg-[#FF6F3B]"
-                    >
-                      {state.status === "playing" ? (
-                        <Pause className="w-4 h-4 fill-current" />
-                      ) : (
-                        <Play className="w-4 h-4 fill-current ml-0.5" />
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => skipBy(10)}
-                      aria-label="Skip forward 10 seconds"
-                      data-testid="btn-skip-forward"
-                      className="min-w-[40px] min-h-[40px] rounded-[8px] flex items-center justify-center text-[#B3B3B3] hover:text-[#EDEDED] hover:bg-[#242424]"
-                    >
-                      <RotateCw className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
-                    {/* Volume */}
+                  {/* Left placeholder for symmetry on sm+ */}
+                  <div className="hidden sm:flex items-center w-[120px] gap-1.5">
                     <button
                       type="button"
                       onClick={toggleMute}
                       aria-label={state.muted ? "Unmute" : "Mute"}
                       data-testid="btn-mute"
-                      className="min-w-[36px] min-h-[36px] rounded-[8px] flex items-center justify-center text-[#B3B3B3] hover:text-[#EDEDED] hover:bg-[#242424]"
+                      className="w-9 h-9 rounded-[9px] flex items-center justify-center text-[#A7AAA1] hover:text-[#F0F0E9] hover:bg-[#292D28] cursor-pointer"
                     >
                       {state.muted || state.volume === 0 ? (
                         <VolumeX className="w-4 h-4" />
@@ -491,16 +472,68 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
                       value={state.muted ? 0 : state.volume}
                       onChange={(e) => setVolume(Number(e.target.value))}
                       aria-label="Volume"
-                      className="hidden sm:block w-16 accent-[#FF5A1F] cursor-pointer"
+                      className="w-16 accent-[#FF632A] cursor-pointer"
                     />
+                  </div>
 
-                    {/* Playback Speed */}
+                  {/* Centered Playback Controls */}
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => skipBy(-10)}
+                      aria-label="Skip backward 10 seconds"
+                      data-testid="btn-skip-back"
+                      className="w-10 h-10 rounded-[10px] flex items-center justify-center text-[#A7AAA1] hover:text-[#F0F0E9] hover:bg-[#292D28] active:translate-y-[1px] transition-all cursor-pointer"
+                    >
+                      <RotateCcw className="w-4 h-4" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void togglePlay()}
+                      aria-label={state.status === "playing" ? "Pause" : "Play"}
+                      data-testid="btn-play-pause"
+                      className="w-11 h-10 rounded-[11px] flex items-center justify-center bg-[#FF632A] text-[#111211] hover:bg-[#FF7645] active:translate-y-[1px] transition-all shadow-sm cursor-pointer"
+                    >
+                      {state.status === "playing" ? (
+                        <Pause className="w-4 h-4 fill-current" />
+                      ) : (
+                        <Play className="w-4 h-4 fill-current ml-0.5" />
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => skipBy(10)}
+                      aria-label="Skip forward 10 seconds"
+                      data-testid="btn-skip-forward"
+                      className="w-10 h-10 rounded-[10px] flex items-center justify-center text-[#A7AAA1] hover:text-[#F0F0E9] hover:bg-[#292D28] active:translate-y-[1px] transition-all cursor-pointer"
+                    >
+                      <RotateCw className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Right Controls */}
+                  <div className="flex items-center justify-end gap-1.5 sm:w-[120px]">
+                    <button
+                      type="button"
+                      onClick={toggleMute}
+                      aria-label={state.muted ? "Unmute" : "Mute"}
+                      className="sm:hidden w-9 h-9 rounded-[9px] flex items-center justify-center text-[#A7AAA1] hover:text-[#F0F0E9] hover:bg-[#292D28] cursor-pointer"
+                    >
+                      {state.muted || state.volume === 0 ? (
+                        <VolumeX className="w-4 h-4" />
+                      ) : (
+                        <Volume2 className="w-4 h-4" />
+                      )}
+                    </button>
+
                     <select
                       value={state.playbackRate}
                       onChange={(e) => setPlaybackRate(Number(e.target.value))}
                       aria-label="Playback speed"
                       data-testid="select-playback-speed"
-                      className="h-8 px-1.5 rounded-[6px] bg-[#242424] border border-[#363636] text-[11px] font-mono-tech text-[#EDEDED] tabular-nums"
+                      className="h-8 px-2 rounded-[8px] bg-[#292D28] border border-[#363A34] text-xs text-[#F0F0E9] tabular-nums cursor-pointer"
                     >
                       {SPEED_OPTIONS.map((r) => (
                         <option key={r} value={r}>
@@ -509,13 +542,12 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
                       ))}
                     </select>
 
-                    {/* Fullscreen */}
                     <button
                       type="button"
                       onClick={() => void toggleFullscreen()}
                       aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
                       data-testid="btn-fullscreen"
-                      className="min-w-[36px] min-h-[36px] rounded-[8px] flex items-center justify-center text-[#B3B3B3] hover:text-[#EDEDED] hover:bg-[#242424]"
+                      className="w-9 h-9 rounded-[9px] flex items-center justify-center text-[#A7AAA1] hover:text-[#F0F0E9] hover:bg-[#292D28] cursor-pointer"
                     >
                       {isFullscreen ? (
                         <Minimize className="w-4 h-4" />
@@ -538,13 +570,18 @@ const ErrorOverlay: React.FC<{ message: string; onRetry: () => void }> = ({
   message,
   onRetry,
 }) => (
-  <div className="absolute inset-0 flex items-center justify-center p-4 bg-black/70">
-    <div className="max-w-sm w-full p-4 rounded-[12px] bg-[#171717] border border-[#7F1D1D] text-center space-y-3">
+  <div
+    className="absolute inset-0 flex items-center justify-center p-4 bg-black/75"
+    data-testid="theater-error"
+  >
+    <div className="max-w-sm w-full p-5 rounded-[16px] bg-[#191B19] border border-[#363A34] text-center space-y-3 shadow-xl">
       <AlertCircle className="w-6 h-6 text-[#F87171] mx-auto" />
-      <div className="text-sm font-medium text-[#EDEDED]">Playback error</div>
-      <p className="text-xs text-[#B3B3B3]">{message}</p>
+      <div className="text-sm font-medium text-[#F0F0E9]">
+        Can&apos;t play this video
+      </div>
+      <p className="text-xs text-[#A7AAA1] leading-relaxed">{message}</p>
       <Button type="button" variant="primary" size="sm" onClick={onRetry}>
-        Retry playback
+        Try again
       </Button>
     </div>
   </div>

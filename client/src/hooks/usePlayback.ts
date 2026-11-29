@@ -1,6 +1,7 @@
 import type { MediaItem } from "@filestream/protocol/media";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useEngine } from "../app/providers/EngineProvider.js";
+import { isImageMime } from "../core/media/MediaMetadata.js";
 
 export interface BufferedRange {
   start: number;
@@ -8,7 +9,16 @@ export interface BufferedRange {
 }
 
 export interface PlayerUIState {
-  status: "idle" | "loading" | "ready" | "playing" | "paused" | "buffering" | "seeking" | "error" | "ended";
+  status:
+    | "idle"
+    | "loading"
+    | "ready"
+    | "playing"
+    | "paused"
+    | "buffering"
+    | "seeking"
+    | "error"
+    | "ended";
   currentTime: number;
   duration: number;
   volume: number;
@@ -33,6 +43,8 @@ const INITIAL_PLAYER_STATE: PlayerUIState = {
   autoplayBlocked: false,
 };
 
+const MAX_BLOB_FALLBACK_BYTES = 64 * 1024 * 1024;
+
 function readBufferedRanges(video: HTMLVideoElement | null): BufferedRange[] {
   if (!video || !video.buffered) return [];
   const ranges: BufferedRange[] = [];
@@ -48,12 +60,15 @@ function readBufferedRanges(video: HTMLVideoElement | null): BufferedRange[] {
 export function usePlayback(item: MediaItem | null) {
   const engine = useEngine();
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
   const [state, setState] = useState<PlayerUIState>(INITIAL_PLAYER_STATE);
   const scrubOverrideRef = useRef<number | null>(null);
+  const triedBlobFallbackRef = useRef<boolean>(false);
 
   const bindVideoRef = useCallback(
     (el: HTMLVideoElement | null) => {
       videoRef.current = el;
+      setVideoEl(el);
       if (el) {
         engine.playback.bindVideoElement(el);
       }
@@ -63,13 +78,16 @@ export function usePlayback(item: MediaItem | null) {
 
   // Sync HTMLMediaElement events
   useEffect(() => {
-    const video = videoRef.current;
+    const video = videoEl;
     if (!video) return;
 
     const syncFromVideo = () => {
-      const duration = Number.isFinite(video.duration) && video.duration > 0
-        ? video.duration
-        : item?.durationMs ? item.durationMs / 1000 : 0;
+      const duration =
+        Number.isFinite(video.duration) && video.duration > 0
+          ? video.duration
+          : item?.durationMs
+            ? item.durationMs / 1000
+            : 0;
       const currentTime =
         scrubOverrideRef.current !== null
           ? scrubOverrideRef.current
@@ -77,12 +95,18 @@ export function usePlayback(item: MediaItem | null) {
       const bufferedRanges = readBufferedRanges(video);
 
       setState((prev) => {
+        if (prev.status === "error") return prev;
         let nextStatus = prev.status;
         if (video.ended) nextStatus = "ended";
         else if (video.seeking) nextStatus = "seeking";
         else if (!video.paused && video.readyState >= 3) nextStatus = "playing";
         else if (!video.paused && video.readyState < 3) nextStatus = "buffering";
-        else if (video.paused && prev.status !== "loading" && prev.status !== "error" && prev.status !== "idle") {
+        else if (
+          video.paused &&
+          prev.status !== "loading" &&
+          prev.status !== "buffering" &&
+          prev.status !== "idle"
+        ) {
           nextStatus = "paused";
         }
 
@@ -90,7 +114,7 @@ export function usePlayback(item: MediaItem | null) {
           ...prev,
           status: nextStatus,
           currentTime,
-          duration,
+          duration: duration > 0 ? duration : prev.duration,
           volume: video.volume,
           muted: video.muted,
           playbackRate: video.playbackRate,
@@ -101,6 +125,8 @@ export function usePlayback(item: MediaItem | null) {
 
     const events = [
       "loadedmetadata",
+      "loadeddata",
+      "canplay",
       "durationchange",
       "timeupdate",
       "progress",
@@ -122,9 +148,131 @@ export function usePlayback(item: MediaItem | null) {
         video.removeEventListener(ev, syncFromVideo);
       }
     };
-  }, [item?.id, item?.durationMs]);
+  }, [videoEl, item?.id, item?.durationMs]);
 
-  // Open media when item changes
+  // Subscribe to ProgressivePlayback and BlobPlayback state changes
+  useEffect(() => {
+    if (!item || isImageMime(item.mimeType)) return;
+
+    const unsubProg = engine.playback.progressivePlayback.on(
+      "stateChange",
+      (snap) => {
+        if (snap.mediaId && snap.mediaId !== item.id) return;
+
+        if (snap.state === "unsupported" || snap.state === "error") {
+          // Attempt bounded Blob fallback once if progressive MSE failed/unsupported
+          if (
+            !triedBlobFallbackRef.current &&
+            item.size > 0 &&
+            item.size <= MAX_BLOB_FALLBACK_BYTES
+          ) {
+            triedBlobFallbackRef.current = true;
+            setState((prev) => ({ ...prev, status: "loading", error: null }));
+            void engine.playback
+              .openMedia(item, engine.controlChannel, false)
+              .then(() => {
+                setState((prev) => ({
+                  ...prev,
+                  status: "ready",
+                  error: null,
+                }));
+              })
+              .catch((err) => {
+                setState((prev) => ({
+                  ...prev,
+                  status: "error",
+                  error:
+                    err instanceof Error
+                      ? err.message
+                      : "This video format or codec is not supported.",
+                }));
+              });
+            return;
+          }
+
+          setState((prev) => ({
+            ...prev,
+            status: "error",
+            error:
+              snap.error ||
+              (snap.state === "unsupported"
+                ? "This video format or codec is not supported in this browser."
+                : "Unable to play this video."),
+          }));
+          return;
+        }
+
+        setState((prev) => {
+          let nextStatus = prev.status;
+          if (
+            snap.state === "loading-metadata" ||
+            snap.state === "checking-codecs" ||
+            snap.state === "initializing"
+          ) {
+            nextStatus = "loading";
+          } else if (snap.state === "buffering" || snap.state === "stalled") {
+            nextStatus = "buffering";
+          } else if (snap.state === "seeking") {
+            nextStatus = "seeking";
+          } else if (snap.state === "ready") {
+            nextStatus = "ready";
+          } else if (snap.state === "playing") {
+            nextStatus = "playing";
+          } else if (snap.state === "paused") {
+            nextStatus = "paused";
+          } else if (snap.state === "ended") {
+            nextStatus = "ended";
+          }
+
+          return {
+            ...prev,
+            status: nextStatus,
+            duration:
+              snap.durationSec && Number.isFinite(snap.durationSec) && snap.durationSec > 0
+                ? snap.durationSec
+                : prev.duration,
+            bufferedRanges:
+              snap.bufferedRanges.length > 0
+                ? snap.bufferedRanges
+                : prev.bufferedRanges,
+            autoplayBlocked: snap.autoplayBlocked,
+            error: null,
+          };
+        });
+      }
+    );
+
+    const unsubBlob = engine.playback.videoPlayback.on("stateChange", (snap) => {
+      if (snap.mediaId && snap.mediaId !== item.id) return;
+      setState((prev) => ({
+        ...prev,
+        status:
+          snap.status === "loading"
+            ? "loading"
+            : snap.status === "playing"
+              ? "playing"
+              : snap.status === "paused"
+                ? "paused"
+                : snap.status === "ended"
+                  ? "ended"
+                  : snap.status === "error"
+                    ? "error"
+                    : prev.status,
+        duration:
+          snap.durationSec && Number.isFinite(snap.durationSec) && snap.durationSec > 0
+            ? snap.durationSec
+            : prev.duration,
+        error: snap.error,
+      }));
+    });
+
+    return () => {
+      unsubProg();
+      unsubBlob();
+    };
+  }, [engine, item]);
+
+  // Open media when item & element are ready
   useEffect(() => {
     if (!item) {
       engine.playback.stopActive();
@@ -132,7 +280,14 @@ export function usePlayback(item: MediaItem | null) {
       return;
     }
 
+    const isImg = isImageMime(item.mimeType);
+    if (!isImg && !videoEl) {
+      // Wait for <video ref={bindVideoRef}> to mount
+      return;
+    }
+
     let cancelled = false;
+    triedBlobFallbackRef.current = false;
     setState({
       ...INITIAL_PLAYER_STATE,
       status: "loading",
@@ -150,7 +305,7 @@ export function usePlayback(item: MediaItem | null) {
             imageUrl: res.image.objectUrl,
             error: null,
           }));
-        } else {
+        } else if (res.kind === "video-blob") {
           setState((prev) => ({
             ...prev,
             status: "ready",
@@ -158,6 +313,7 @@ export function usePlayback(item: MediaItem | null) {
             error: null,
           }));
         }
+        // For video-progressive, ProgressivePlayback stateChange drives ready/playing/error
       })
       .catch((err) => {
         if (cancelled) return;
@@ -172,7 +328,7 @@ export function usePlayback(item: MediaItem | null) {
       cancelled = true;
       engine.playback.stopActive();
     };
-  }, [engine, item]);
+  }, [engine, item, videoEl]);
 
   const togglePlay = useCallback(async () => {
     const video = videoRef.current;
@@ -208,7 +364,10 @@ export function usePlayback(item: MediaItem | null) {
     (deltaSec: number) => {
       const video = videoRef.current;
       const cur = video ? video.currentTime : state.currentTime;
-      const dur = video && Number.isFinite(video.duration) ? video.duration : state.duration;
+      const dur =
+        video && Number.isFinite(video.duration) && video.duration > 0
+          ? video.duration
+          : state.duration;
       const target = Math.max(0, Math.min(dur || Infinity, cur + deltaSec));
       engine.playback.seekActive(target);
     },
@@ -237,13 +396,14 @@ export function usePlayback(item: MediaItem | null) {
 
   const retry = useCallback(() => {
     if (!item) return;
+    triedBlobFallbackRef.current = false;
     setState((prev) => ({ ...prev, status: "loading", error: null }));
     void engine.playback
       .openMedia(item, engine.controlChannel, true)
       .then((res) => {
         if (res.kind === "image") {
           setState((prev) => ({ ...prev, status: "ready", imageUrl: res.image.objectUrl }));
-        } else {
+        } else if (res.kind === "video-blob") {
           setState((prev) => ({ ...prev, status: "ready", imageUrl: null }));
         }
       })

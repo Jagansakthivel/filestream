@@ -29,7 +29,7 @@ export const FileStreamMark: React.FC<FileStreamMarkProps> = ({
         width="13"
         height="13"
         rx="2.5"
-        stroke="#EDEDED"
+        stroke="var(--fs-text)"
         strokeWidth="2"
       />
       <rect
@@ -38,7 +38,7 @@ export const FileStreamMark: React.FC<FileStreamMarkProps> = ({
         width="13"
         height="13"
         rx="2.5"
-        stroke="#FF5A1F"
+        stroke="var(--fs-accent)"
         strokeWidth="2"
       />
     </svg>

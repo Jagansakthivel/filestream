@@ -38,49 +38,49 @@ export function mapConnectionError(raw: string | null): ConnectionErrorInfo | nu
   if (lower.includes("pin") && (lower.includes("invalid") || lower.includes("incorrect") || lower.includes("not found"))) {
     return {
       code: "INVALID_PIN",
-      title: "Incorrect PIN",
-      message: "That 4-digit room PIN doesn't match an active session. Double-check the host's code and try again.",
+      title: "Code not found",
+      message: "That 4-digit code doesn't match an active device. Check the code and try again.",
     };
   }
   if (lower.includes("pin") && lower.includes("expired")) {
     return {
       code: "PIN_EXPIRED",
-      title: "PIN expired",
-      message: "This room PIN has expired. Ask the host to regenerate a fresh PIN.",
+      title: "Code expired",
+      message: "This code has expired. Generate a new code on the other device.",
     };
   }
   if (lower.includes("full") || lower.includes("capacity") || lower.includes("already has a peer")) {
     return {
       code: "ROOM_FULL",
-      title: "Room is full",
-      message: "This room already has two paired devices. Disconnect the existing session or create a new room.",
+      title: "Already connected",
+      message: "This session already has two connected devices.",
     };
   }
   if (lower.includes("declined")) {
     return {
       code: "DECLINED",
-      title: "Request declined",
-      message: "The host declined the connection request.",
+      title: "Connection declined",
+      message: "The other device declined the connection request.",
     };
   }
   if (lower.includes("ice") || lower.includes("network") || lower.includes("candidate")) {
     return {
       code: "NETWORK_ISOLATION",
-      title: "Network isolation",
-      message: "Direct P2P connection could not be established. Ensure both devices are on the same network without AP isolation.",
+      title: "Connection lost",
+      message: "Devices couldn't reach each other. Make sure both devices are on the same Wi-Fi network and try again.",
     };
   }
   if (lower.includes("rate") && lower.includes("limit")) {
     return {
       code: "RATE_LIMITED",
       title: "Too many attempts",
-      message: "Too many invalid PIN attempts. Wait a moment before trying again.",
+      message: "Please wait a moment before trying another code.",
     };
   }
   return {
     code: "CONNECTION_FAILED",
-    title: "Connection unavailable",
-    message: raw,
+    title: "Connection lost",
+    message: "Unable to connect right now. Please try again.",
   };
 }
 

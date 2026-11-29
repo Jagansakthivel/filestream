@@ -3,6 +3,7 @@ import type { MediaFilter, MediaSort } from "../core/media/RemoteLibrary.js";
 
 export type LibraryTab = "local" | "remote";
 export type ReducedMotionPreference = "system" | "on" | "off";
+export type ThemePreference = "light" | "dark" | "system";
 
 function getDefaultDeviceName(): string {
   if (typeof navigator === "undefined") return "This Device";
@@ -34,6 +35,16 @@ function loadSavedMotion(): ReducedMotionPreference {
   return "system";
 }
 
+function loadSavedTheme(): ThemePreference {
+  try {
+    const v = localStorage.getItem("filestream:theme");
+    if (v === "light" || v === "dark" || v === "system") return v;
+  } catch {
+    // ignore
+  }
+  return "system";
+}
+
 interface UIState {
   deviceName: string;
   serverUrl: string;
@@ -48,6 +59,7 @@ interface UIState {
   diagnosticsExpanded: boolean;
   joinModalOpen: boolean;
   reducedMotion: ReducedMotionPreference;
+  themePreference: ThemePreference;
   announcement: string;
 
   setDeviceName: (name: string) => void;
@@ -62,6 +74,7 @@ interface UIState {
   setDiagnosticsExpanded: (expanded: boolean) => void;
   setJoinModalOpen: (open: boolean) => void;
   setReducedMotion: (pref: ReducedMotionPreference) => void;
+  setThemePreference: (pref: ThemePreference) => void;
   announce: (message: string) => void;
 }
 
@@ -83,6 +96,7 @@ export const useUIStore = create<UIState>((set) => ({
   diagnosticsExpanded: false,
   joinModalOpen: false,
   reducedMotion: loadSavedMotion(),
+  themePreference: loadSavedTheme(),
   announcement: "",
 
   setDeviceName: (name) => {
@@ -112,6 +126,14 @@ export const useUIStore = create<UIState>((set) => ({
       // ignore
     }
     set({ reducedMotion });
+  },
+  setThemePreference: (themePreference) => {
+    try {
+      localStorage.setItem("filestream:theme", themePreference);
+    } catch {
+      // ignore
+    }
+    set({ themePreference });
   },
   announce: (announcement) => set({ announcement }),
 }));

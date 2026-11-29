@@ -7,6 +7,7 @@ import { useCasting } from "../hooks/useCasting.js";
 import { useConnectionState } from "../hooks/useConnectionState.js";
 import { useMediaLibrary } from "../hooks/useMediaLibrary.js";
 import { useReducedMotion } from "../hooks/useReducedMotion.js";
+import { useTheme } from "../hooks/useTheme.js";
 import { PairingScreen } from "../screens/PairingScreen.js";
 import { useUIStore } from "../stores/useUIStore.js";
 import { EngineProvider, useEngine } from "./providers/EngineProvider.js";
@@ -25,6 +26,7 @@ const SettingsDrawer = React.lazy(() =>
 
 const FileStreamWorkspace: React.FC = () => {
   useReducedMotion();
+  useTheme();
   const engine = useEngine();
 
   const {
@@ -100,6 +102,8 @@ const FileStreamWorkspace: React.FC = () => {
             onCancelIndexing={library.cancelIndexing}
             onUnshare={library.unshare}
             onClearLocal={library.clearLocal}
+            onOpenSettings={() => setSettingsOpen(true)}
+            onDisconnect={() => void disconnect()}
           />
         </Suspense>
       ) : (

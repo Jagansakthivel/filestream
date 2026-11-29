@@ -1,29 +1,49 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#0E0E0E" />
-    <title>FileStream — Local media. Direct connection.</title>
+    <meta name="theme-color" content="#F8F7F3" />
+    <title>FileStream — Everyday Media</title>
     <meta
       name="description"
-      content="FileStream — Private, direct peer-to-peer local media browsing, progressive streaming, and cross-device casting."
+      content="FileStream — Connect your devices, browse photos, and watch videos directly with zero cloud uploads."
     />
-    <meta property="og:title" content="FileStream — Local media. Direct connection." />
+    <meta property="og:title" content="FileStream — Everyday Media" />
     <meta
       property="og:description"
-      content="Direct browser-to-browser local media streaming and cross-device casting."
+      content="Connect your devices, browse photos, and watch videos directly."
     />
     <meta property="og:type" content="website" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        try {
+          var pref = localStorage.getItem("filestream:theme") || "system";
+          var isDark =
+            pref === "dark" ||
+            (pref === "system" &&
+              window.matchMedia &&
+              window.matchMedia("(prefers-color-scheme: dark)").matches);
+          var theme = isDark ? "dark" : "light";
+          document.documentElement.setAttribute("data-theme", theme);
+          document.documentElement.classList.toggle("dark", isDark);
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute("content", isDark ? "#111211" : "#F8F7F3");
+        } catch (e) {
+          document.documentElement.setAttribute("data-theme", "dark");
+          document.documentElement.classList.add("dark");
+        }
+      })();
+    </script>
   </head>
-  <body class="bg-[#0E0E0E] text-[#EDEDED] antialiased">
+  <body class="antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

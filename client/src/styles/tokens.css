@@ -1,49 +1,65 @@
-:root {
-  /* Warm Studio V4 — Matte Industrial Surface Hierarchy */
-  --fs-bg: #0E0E0E;
-  --fs-panel: #171717;
-  --fs-elevated: #242424;
-  --fs-elevated-hover: #2C2C2C;
-  --fs-inset: #0B0B0B;
+/* FileStream V6 — Everyday Media Design Tokens */
 
-  /* Hairline Borders */
-  --fs-border: #262626;
-  --fs-border-elevated: #363636;
-  --fs-border-subtle: rgba(255, 255, 255, 0.06);
+:root,
+[data-theme="light"] {
+  color-scheme: light;
 
-  /* Typography Ink */
-  --fs-text-primary: #EDEDED;
-  --fs-text-secondary: #B3B3B3;
-  --fs-text-muted: #888888;
-  --fs-text-dim: #5A5A5A;
+  --fs-bg: #F8F7F3;
+  --fs-surface: #FFFFFF;
+  --fs-nav: #EFEEE8;
+  --fs-hero: #E5E8DF;
+  --fs-text: #20231F;
+  --fs-text-secondary: #656B62;
+  --fs-border: #D6D8D0;
+  --fs-elevated: #E8E9E2;
+  --fs-accent: #FF632A;
+  --fs-accent-hover: #EA521B;
+  --fs-accent-fg: #FFFFFF;
+  --fs-connected: #16A34A;
+  --fs-danger: #DC2626;
+  --fs-danger-bg: rgba(220, 38, 38, 0.08);
+  --fs-danger-border: rgba(220, 38, 38, 0.25);
 
-  /* Purposeful Semantic Accents */
-  --fs-accent: #FF5A1F;
-  --fs-accent-hover: #FF6F3B;
-  --fs-accent-active: #E04A14;
-  --fs-accent-subtle: rgba(255, 90, 31, 0.12);
+  --fs-shadow-sm: 0 1px 2px rgba(32, 35, 31, 0.05);
+  --fs-shadow-card: 0 1px 3px rgba(32, 35, 31, 0.05), 0 10px 28px rgba(32, 35, 31, 0.05);
+  --fs-shadow-popover: 0 12px 36px rgba(32, 35, 31, 0.14);
+  --fs-shadow-keycap: 0 2px 0 #D6D8D0, inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --fs-qr-bg: #FFFFFF;
+}
 
-  /* Connection & Status */
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --fs-bg: #111211;
+  --fs-surface: #191B19;
+  --fs-nav: #171917;
+  --fs-hero: #212521;
+  --fs-text: #F0F0E9;
+  --fs-text-secondary: #A7AAA1;
+  --fs-border: #363A34;
+  --fs-elevated: #292D28;
+  --fs-accent: #FF632A;
+  --fs-accent-hover: #FF7645;
+  --fs-accent-fg: #111211;
   --fs-connected: #22C55E;
-  --fs-connected-subtle: rgba(34, 197, 94, 0.14);
-  --fs-warning: #F59E0B;
-  --fs-warning-subtle: rgba(245, 158, 11, 0.14);
-  --fs-danger: #EF4444;
-  --fs-danger-subtle: rgba(239, 68, 68, 0.14);
+  --fs-danger: #F87171;
+  --fs-danger-bg: rgba(248, 113, 113, 0.1);
+  --fs-danger-border: rgba(248, 113, 113, 0.3);
 
-  /* Restrained Physical Shadows */
-  --fs-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.5), 0 12px 32px rgba(0, 0, 0, 0.45);
-  --fs-shadow-dock: 0 8px 32px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.06);
-  --fs-shadow-keycap: inset 0 2px 4px rgba(0, 0, 0, 0.65), 0 1px 0 rgba(255, 255, 255, 0.04);
+  --fs-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --fs-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.32);
+  --fs-shadow-popover: 0 16px 44px rgba(0, 0, 0, 0.55);
+  --fs-shadow-keycap: 0 2px 0 #090A09, inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --fs-qr-bg: #FFFFFF;
+}
 
-  /* Radii — Tactile, never bubbly */
-  --fs-radius-sm: 6px;
-  --fs-radius-md: 10px;
-  --fs-radius-lg: 14px;
-  --fs-radius-xl: 18px;
+:root {
+  --fs-font-display: "Space Grotesk", "Geist", -apple-system, BlinkMacSystemFont, sans-serif;
+  --fs-font-sans: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --fs-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* Motion */
-  --fs-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --fs-duration-fast: 140ms;
-  --fs-duration-base: 220ms;
+  --fs-radius-sm: 8px;
+  --fs-radius-md: 12px;
+  --fs-radius-lg: 16px;
+  --fs-radius-xl: 24px;
 }

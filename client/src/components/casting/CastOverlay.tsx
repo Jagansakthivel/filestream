@@ -67,20 +67,20 @@ export const CastOverlay: React.FC = () => {
             initial={reducedMotion ? false : { opacity: 0, y: -12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={reducedMotion ? undefined : { opacity: 0, y: -12 }}
-            className="fixed top-16 right-4 left-4 sm:left-auto sm:w-[380px] z-50 p-4 rounded-[12px] bg-[#171717] border border-[#363636] shadow-[0_16px_48px_rgba(0,0,0,0.75)]"
+            className="fixed top-16 right-4 left-4 sm:left-auto sm:w-[380px] z-50 p-4 rounded-[16px] bg-[var(--fs-surface)] border border-[var(--fs-border)] shadow-[var(--fs-shadow-popover)]"
             role="alertdialog"
             aria-label="Incoming cast request"
             data-testid="incoming-cast-banner"
           >
             <div className="flex items-start gap-3">
-              <div className="w-9 h-9 rounded-[8px] bg-[#FF5A1F]/15 text-[#FF5A1F] flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-[10px] bg-[var(--fs-hero)] text-[var(--fs-accent)] flex items-center justify-center shrink-0">
                 <Cast className="w-4 h-4" />
               </div>
               <div className="flex-1 min-w-0">
-                <div className="text-xs font-mono-tech uppercase tracking-wider text-[#888888]">
-                  Incoming cast
+                <div className="text-xs font-medium text-[var(--fs-text-secondary)]">
+                  Play on this device?
                 </div>
-                <div className="mt-0.5 text-sm font-medium text-[#EDEDED] truncate">
+                <div className="mt-0.5 text-sm font-medium text-[var(--fs-text)] truncate">
                   {incoming.filename}
                 </div>
                 <div className="mt-3 flex items-center gap-2">
@@ -143,26 +143,26 @@ export const CastOverlay: React.FC = () => {
             initial={reducedMotion ? false : { opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             exit={reducedMotion ? undefined : { opacity: 0, y: 16 }}
-            className="fixed bottom-16 md:bottom-4 right-4 left-4 sm:left-auto sm:w-[390px] z-40 p-3.5 rounded-[12px] bg-[#171717]/95 backdrop-blur-md border border-[#363636] shadow-[0_16px_48px_rgba(0,0,0,0.75)]"
+            className="fixed bottom-16 md:bottom-4 right-4 left-4 sm:left-auto sm:w-[390px] z-40 p-3.5 rounded-[16px] bg-[var(--fs-surface)]/95 backdrop-blur-md border border-[var(--fs-border)] shadow-[var(--fs-shadow-popover)]"
             data-testid="cast-controller-hud"
           >
             <div className="flex items-center justify-between gap-2 mb-2.5">
               <div className="flex items-center gap-2 min-w-0">
-                <span className="w-2 h-2 rounded-full bg-[#FF5A1F] shrink-0" />
+                <span className="w-2 h-2 rounded-full bg-[var(--fs-accent)] shrink-0" />
                 <div className="min-w-0">
-                  <div className="text-xs font-medium text-[#EDEDED] truncate">
+                  <div className="text-xs font-medium text-[var(--fs-text)] truncate">
                     {snapshot.media?.filename ?? "Casting"}
                   </div>
-                  <div className="text-[11px] font-mono-tech text-[#888888]">
+                  <div className="text-[11px] text-[var(--fs-text-secondary)]">
                     {isPreparing
                       ? snapshot.state === "awaiting-approval"
-                        ? "Waiting for approval…"
-                        : "Preparing destination…"
+                        ? "Waiting for other device..."
+                        : "Getting ready..."
                       : snapshot.autoplayBlocked
-                      ? "Waiting for gesture on destination"
+                      ? "Tap play on the other device"
                       : snapshot.state === "buffering"
-                      ? "Buffering on destination…"
-                      : "Casting to connected device"}
+                      ? "Buffering..."
+                      : "Playing on connected device"}
                   </div>
                 </div>
               </div>
@@ -193,13 +193,13 @@ export const CastOverlay: React.FC = () => {
             </div>
 
             {!isPreparing && (
-              <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#262626]">
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--fs-border)]">
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
                     onClick={() => void remoteSeek(Math.max(0, pos - 10))}
                     aria-label="Remote skip back 10s"
-                    className="w-8 h-8 rounded-[6px] flex items-center justify-center text-[#B3B3B3] hover:text-[#EDEDED] hover:bg-[#242424]"
+                    className="w-8 h-8 rounded-[8px] flex items-center justify-center text-[var(--fs-text-secondary)] hover:text-[var(--fs-text)] hover:bg-[var(--fs-elevated)] cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                   </button>
@@ -208,7 +208,7 @@ export const CastOverlay: React.FC = () => {
                     onClick={() => void (isPlaying ? remotePause() : remotePlay())}
                     aria-label={isPlaying ? "Remote pause" : "Remote play"}
                     data-testid="btn-remote-play-pause"
-                    className="w-8 h-8 rounded-[6px] flex items-center justify-center bg-[#FF5A1F] text-[#0E0E0E] hover:bg-[#FF6F3B]"
+                    className="w-8 h-8 rounded-[8px] flex items-center justify-center bg-[var(--fs-accent)] text-[var(--fs-accent-fg)] hover:bg-[var(--fs-accent-hover)] cursor-pointer"
                   >
                     {isPlaying ? (
                       <Pause className="w-3.5 h-3.5 fill-current" />
@@ -220,13 +220,13 @@ export const CastOverlay: React.FC = () => {
                     type="button"
                     onClick={() => void remoteSeek(pos + 10)}
                     aria-label="Remote skip forward 10s"
-                    className="w-8 h-8 rounded-[6px] flex items-center justify-center text-[#B3B3B3] hover:text-[#EDEDED] hover:bg-[#242424]"
+                    className="w-8 h-8 rounded-[8px] flex items-center justify-center text-[var(--fs-text-secondary)] hover:text-[var(--fs-text)] hover:bg-[var(--fs-elevated)] cursor-pointer"
                   >
                     <RotateCw className="w-3.5 h-3.5" />
                   </button>
                 </div>
 
-                <div className="font-mono-tech text-[11px] text-[#888888] tabular-nums">
+                <div className="font-mono-tech text-[11px] text-[var(--fs-text-secondary)] tabular-nums">
                   {formatDuration(pos)}
                   {dur > 0 ? ` / ${formatDuration(dur)}` : ""}
                 </div>
@@ -235,7 +235,7 @@ export const CastOverlay: React.FC = () => {
                   type="button"
                   onClick={() => void remoteSetVolume(volume, !isMuted)}
                   aria-label={isMuted ? "Unmute remote" : "Mute remote"}
-                  className="w-8 h-8 rounded-[6px] flex items-center justify-center text-[#B3B3B3] hover:text-[#EDEDED] hover:bg-[#242424]"
+                  className="w-8 h-8 rounded-[8px] flex items-center justify-center text-[var(--fs-text-secondary)] hover:text-[var(--fs-text)] hover:bg-[var(--fs-elevated)] cursor-pointer"
                 >
                   {isMuted ? (
                     <VolumeX className="w-3.5 h-3.5" />
