@@ -1,5 +1,5 @@
 import type { MediaItem } from "@filestream/protocol/media";
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import {
   AlertCircle,
   Cast,
@@ -29,7 +29,7 @@ interface TheaterScreenProps {
   onCast: (item: MediaItem, currentTimeSec: number) => void;
 }
 
-const SPEED_OPTIONS = [0.5, 1, 1.25, 1.5, 2];
+const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 
 export const TheaterScreen: React.FC<TheaterScreenProps> = ({
   item,
@@ -41,7 +41,6 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
   const reducedMotion = useReducedMotion();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
-  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTapRef = useRef<{ time: number; side: "left" | "right" } | null>(null);
 
   const {
@@ -58,40 +57,10 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
   } = usePlayback(item);
 
   const isImage = isImageMime(item.mimeType);
-  const [controlsVisible, setControlsVisible] = useState(true);
   const [isScrubbing, setIsScrubbing] = useState(false);
-  const [isInteractingWithDock, setIsInteractingWithDock] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [skipFeedback, setSkipFeedback] = useState<"back" | "forward" | null>(null);
 
-  const mustStayVisible =
-    isImage ||
-    state.status !== "playing" ||
-    isScrubbing ||
-    isInteractingWithDock ||
-    Boolean(state.error);
-
-  const revealControls = useCallback(() => {
-    setControlsVisible(true);
-    if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
-    if (!mustStayVisible) {
-      hideTimerRef.current = setTimeout(() => {
-        setControlsVisible(false);
-      }, 2200);
-    }
-  }, [mustStayVisible]);
-
-  useEffect(() => {
-    if (mustStayVisible) {
-      if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
-      setControlsVisible(true);
-    } else {
-      revealControls();
-    }
-    return () => {
-      if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
-    };
-  }, [mustStayVisible, revealControls]);
 
   const toggleFullscreen = useCallback(async () => {
     const el = containerRef.current;
@@ -128,7 +97,7 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
         target &&
         (target.tagName === "INPUT" ||
           target.tagName === "TEXTAREA" ||
-          target.tagName === "SELECT")
+          target.tagName === "SELECT" || target.isContentEditable)
       ) {
         return;
       }
@@ -143,33 +112,32 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
         return;
       }
 
-      if (isImage) return;
+      if (e.key === "f" || e.key === "F") { e.preventDefault(); void toggleFullscreen(); return; }
+      if (isImage || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || target?.closest("button, [role=slider]")) return;
 
-      if (e.code === "Space") {
+      if (e.code === "Space" || e.key.toLowerCase() === "k") {
         e.preventDefault();
-        revealControls();
         void togglePlay();
       } else if (e.key === "ArrowLeft") {
         e.preventDefault();
-        revealControls();
         skipBy(-10);
       } else if (e.key === "ArrowRight") {
         e.preventDefault();
-        revealControls();
         skipBy(10);
-      } else if (e.key === "f" || e.key === "F") {
+      } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
         e.preventDefault();
-        void toggleFullscreen();
+        setVolume(state.volume + (e.key === "ArrowUp" ? 0.05 : -0.05));
+      } else if (e.key === "Home" || e.key === "End") {
+        if (state.duration > 0) { e.preventDefault(); commitSeek(e.key === "Home" ? 0 : state.duration); }
       } else if (e.key === "m" || e.key === "M") {
         e.preventDefault();
-        revealControls();
         toggleMute();
       }
     };
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isImage, onClose, revealControls, skipBy, toggleFullscreen, toggleMute, togglePlay]);
+  }, [isImage, onClose, skipBy, toggleFullscreen, toggleMute, togglePlay, setVolume, state.volume, commitSeek, state.duration]);
 
   const computeTimeFromPointer = (clientX: number): number => {
     const rect = trackRef.current?.getBoundingClientRect();
@@ -197,7 +165,6 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
   };
 
   const handleStageTap = (e: React.MouseEvent<HTMLDivElement>) => {
-    revealControls();
     if (isImage) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const relX = (e.clientX - rect.left) / rect.width;
@@ -230,12 +197,6 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
       animate={{ opacity: 1 }}
       exit={reducedMotion ? undefined : { opacity: 0 }}
       transition={{ duration: 0.18 }}
-      onMouseMove={revealControls}
-      onFocusCapture={() => {
-        setIsInteractingWithDock(true);
-        setControlsVisible(true);
-      }}
-      onBlurCapture={() => setIsInteractingWithDock(false)}
       className="fixed inset-0 z-50 bg-[#0C0D0C] text-[#F0F0E9] flex flex-col select-none"
       role="dialog"
       aria-modal="true"
@@ -243,14 +204,12 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
       data-testid="theater-screen"
     >
       {/* Minimal Top Bar */}
-      <AnimatePresence>
-        {controlsVisible && (
-          <motion.header
+      <motion.header
             initial={reducedMotion ? false : { opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={reducedMotion ? undefined : { opacity: 0, y: -8 }}
             transition={{ duration: 0.16 }}
-            className="absolute top-0 inset-x-0 z-20 px-4 sm:px-6 pt-[calc(0.85rem+env(safe-area-inset-top))] pb-6 bg-gradient-to-b from-black/80 via-black/40 to-transparent flex items-center justify-between gap-3"
+            className="shrink-0 z-20 px-4 sm:px-6 pt-[calc(0.65rem+env(safe-area-inset-top))] pb-3 bg-[#171917] border-b border-[#363A34] flex items-center justify-between gap-3"
           >
             <div className="min-w-0 flex items-center gap-3">
               <button
@@ -258,7 +217,7 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
                 onClick={onClose}
                 aria-label="Back to library"
                 data-testid="btn-exit-theater"
-                className="inline-flex items-center justify-center w-9 h-9 rounded-[10px] bg-[#191B19]/90 border border-[#363A34] text-[#F0F0E9] hover:bg-[#292D28] transition-colors shrink-0 cursor-pointer"
+                className="inline-flex items-center justify-center w-11 h-11 rounded-[10px] bg-[#191B19]/90 border border-[#363A34] text-[#F0F0E9] hover:bg-[#292D28] transition-colors shrink-0 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -273,12 +232,13 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
+              {isImage && <button type="button" onClick={() => void toggleFullscreen()} aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"} className="w-11 h-11 flex items-center justify-center rounded-[10px] border border-[#363A34]">{isFullscreen ? <Minimize size={18} /> : <Maximize size={18} />}</button>}
               {isConnected && (
                 <button
                   type="button"
                   onClick={() => onCast(item, state.currentTime)}
                   data-testid="btn-theater-cast"
-                  className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[10px] bg-[#191B19]/90 border border-[#363A34] text-xs font-medium text-[#F0F0E9] hover:bg-[#292D28] transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 h-11 px-3.5 rounded-[10px] bg-[#191B19]/90 border border-[#363A34] text-xs font-medium text-[#F0F0E9] hover:bg-[#292D28] transition-colors cursor-pointer"
                 >
                   <Cast className="w-3.5 h-3.5 text-[#FF632A]" />
                   <span className="hidden sm:inline">Push to device</span>
@@ -286,9 +246,7 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
                 </button>
               )}
             </div>
-          </motion.header>
-        )}
-      </AnimatePresence>
+      </motion.header>
 
       {/* Media-First Canvas */}
       <div
@@ -367,19 +325,15 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
 
       {/* Dedicated Floating Transport Deck */}
       {!isImage && (
-        <AnimatePresence>
-          {controlsVisible && (
-            <motion.div
+        <motion.div
               initial={reducedMotion ? false : { opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               exit={reducedMotion ? undefined : { opacity: 0, y: 12 }}
               transition={{ duration: 0.16 }}
-              onMouseEnter={() => setIsInteractingWithDock(true)}
-              onMouseLeave={() => setIsInteractingWithDock(false)}
-              className="absolute bottom-[calc(1rem+env(safe-area-inset-bottom))] inset-x-0 z-20 flex justify-center px-3 pointer-events-none"
+              className="shrink-0 z-20 flex justify-center px-2 sm:px-4 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] bg-[#171917] border-t border-[#363A34]"
             >
               <div
-                className="pointer-events-auto w-full max-w-[660px] px-4 py-3 rounded-[16px] bg-[#171917]/90 backdrop-blur-md border border-[#363A34] shadow-[0_12px_36px_rgba(0,0,0,0.6)]"
+                className="w-full max-w-[900px] px-2 sm:px-4 py-1"
                 data-testid="theater-hud"
               >
                 {/* 3-Layer Precision Timeline */}
@@ -400,8 +354,13 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
                     onPointerDown={handleTrackPointerDown}
                     onPointerMove={handleTrackPointerMove}
                     onPointerUp={handleTrackPointerUp}
+                    onPointerCancel={() => { setIsScrubbing(false); commitSeek(state.currentTime); }}
+                    onLostPointerCapture={() => { if (isScrubbing) { setIsScrubbing(false); commitSeek(state.currentTime); } }}
                     onKeyDown={(e) => {
-                      if (e.key === "ArrowLeft") {
+                      if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) e.stopPropagation();
+                      if (e.key === "Home" || e.key === "End") {
+                        e.preventDefault(); commitSeek(e.key === "Home" ? 0 : state.duration);
+                      } else if (e.key === "ArrowLeft") {
                         e.preventDefault();
                         skipBy(-10);
                       } else if (e.key === "ArrowRight") {
@@ -409,7 +368,7 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
                         skipBy(10);
                       }
                     }}
-                    className="relative flex-1 h-5 flex items-center cursor-pointer touch-none group"
+                    className="relative flex-1 h-11 flex items-center cursor-pointer touch-none group"
                   >
                     <div className="w-full h-1.5 rounded-full bg-[#292D28] overflow-hidden relative">
                       {state.duration > 0 &&
@@ -448,15 +407,14 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
                 </div>
 
                 {/* Transport Row */}
-                <div className="flex items-center justify-between gap-2">
-                  {/* Left placeholder for symmetry on sm+ */}
-                  <div className="hidden sm:flex items-center w-[120px] gap-1.5">
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1">
+                  <div className="order-3 sm:order-1 col-span-2 sm:col-span-1 flex items-center gap-2 min-w-0">
                     <button
                       type="button"
                       onClick={toggleMute}
                       aria-label={state.muted ? "Unmute" : "Mute"}
                       data-testid="btn-mute"
-                      className="w-9 h-9 rounded-[9px] flex items-center justify-center text-[#A7AAA1] hover:text-[#F0F0E9] hover:bg-[#292D28] cursor-pointer"
+                      className="w-11 h-11 rounded-[9px] flex items-center justify-center text-[#A7AAA1] hover:text-[#F0F0E9] hover:bg-[#292D28] cursor-pointer"
                     >
                       {state.muted || state.volume === 0 ? (
                         <VolumeX className="w-4 h-4" />
@@ -472,18 +430,18 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
                       value={state.muted ? 0 : state.volume}
                       onChange={(e) => setVolume(Number(e.target.value))}
                       aria-label="Volume"
-                      className="w-16 accent-[#FF632A] cursor-pointer"
+                      className="w-full max-w-[120px] min-w-0 accent-[#FF632A] cursor-pointer h-11"
                     />
                   </div>
 
-                  {/* Centered Playback Controls */}
-                  <div className="flex items-center gap-1.5">
+                  {/* Playback controls remain available on touch and desktop. */}
+                  <div className="order-1 sm:order-2 flex items-center gap-0.5 sm:gap-1.5">
                     <button
                       type="button"
                       onClick={() => skipBy(-10)}
                       aria-label="Skip backward 10 seconds"
                       data-testid="btn-skip-back"
-                      className="w-10 h-10 rounded-[10px] flex items-center justify-center text-[#A7AAA1] hover:text-[#F0F0E9] hover:bg-[#292D28] active:translate-y-[1px] transition-all cursor-pointer"
+                      className="w-11 h-11 rounded-[10px] flex items-center justify-center text-[#A7AAA1] hover:text-[#F0F0E9] hover:bg-[#292D28] active:translate-y-[1px] transition-all cursor-pointer"
                     >
                       <RotateCcw className="w-4 h-4" />
                     </button>
@@ -493,7 +451,7 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
                       onClick={() => void togglePlay()}
                       aria-label={state.status === "playing" ? "Pause" : "Play"}
                       data-testid="btn-play-pause"
-                      className="w-11 h-10 rounded-[11px] flex items-center justify-center bg-[#FF632A] text-[#111211] hover:bg-[#FF7645] active:translate-y-[1px] transition-all shadow-sm cursor-pointer"
+                      className="w-11 h-11 rounded-[11px] flex items-center justify-center bg-[#FF632A] text-[#111211] hover:bg-[#FF7645] active:translate-y-[1px] transition-all shadow-sm cursor-pointer"
                     >
                       {state.status === "playing" ? (
                         <Pause className="w-4 h-4 fill-current" />
@@ -507,33 +465,20 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
                       onClick={() => skipBy(10)}
                       aria-label="Skip forward 10 seconds"
                       data-testid="btn-skip-forward"
-                      className="w-10 h-10 rounded-[10px] flex items-center justify-center text-[#A7AAA1] hover:text-[#F0F0E9] hover:bg-[#292D28] active:translate-y-[1px] transition-all cursor-pointer"
+                      className="w-11 h-11 rounded-[10px] flex items-center justify-center text-[#A7AAA1] hover:text-[#F0F0E9] hover:bg-[#292D28] active:translate-y-[1px] transition-all cursor-pointer"
                     >
                       <RotateCw className="w-4 h-4" />
                     </button>
                   </div>
 
                   {/* Right Controls */}
-                  <div className="flex items-center justify-end gap-1.5 sm:w-[120px]">
-                    <button
-                      type="button"
-                      onClick={toggleMute}
-                      aria-label={state.muted ? "Unmute" : "Mute"}
-                      className="sm:hidden w-9 h-9 rounded-[9px] flex items-center justify-center text-[#A7AAA1] hover:text-[#F0F0E9] hover:bg-[#292D28] cursor-pointer"
-                    >
-                      {state.muted || state.volume === 0 ? (
-                        <VolumeX className="w-4 h-4" />
-                      ) : (
-                        <Volume2 className="w-4 h-4" />
-                      )}
-                    </button>
-
+                  <div className="order-2 sm:order-3 flex items-center justify-end gap-1">
                     <select
                       value={state.playbackRate}
                       onChange={(e) => setPlaybackRate(Number(e.target.value))}
                       aria-label="Playback speed"
                       data-testid="select-playback-speed"
-                      className="h-8 px-2 rounded-[8px] bg-[#292D28] border border-[#363A34] text-xs text-[#F0F0E9] tabular-nums cursor-pointer"
+                      className="h-11 px-1.5 sm:px-2 rounded-[8px] bg-[#292D28] border border-[#363A34] text-xs text-[#F0F0E9] tabular-nums cursor-pointer"
                     >
                       {SPEED_OPTIONS.map((r) => (
                         <option key={r} value={r}>
@@ -547,7 +492,7 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
                       onClick={() => void toggleFullscreen()}
                       aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
                       data-testid="btn-fullscreen"
-                      className="w-9 h-9 rounded-[9px] flex items-center justify-center text-[#A7AAA1] hover:text-[#F0F0E9] hover:bg-[#292D28] cursor-pointer"
+                      className="w-11 h-11 rounded-[9px] flex items-center justify-center text-[#A7AAA1] hover:text-[#F0F0E9] hover:bg-[#292D28] cursor-pointer"
                     >
                       {isFullscreen ? (
                         <Minimize className="w-4 h-4" />
@@ -558,9 +503,7 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
                   </div>
                 </div>
               </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        </motion.div>
       )}
     </motion.div>
   );

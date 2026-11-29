@@ -11,7 +11,7 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
-import React from "react";
+import React, { useState } from "react";
 import { useCasting } from "../../hooks/useCasting.js";
 import { useReducedMotion } from "../../hooks/useReducedMotion.js";
 import { formatDuration } from "../../utils/format.js";
@@ -31,6 +31,7 @@ export const CastOverlay: React.FC = () => {
     remotePause,
     remoteSeek,
     remoteSetVolume,
+    remoteSetRate,
     stopCasting,
     cancelCast,
     completeAutoplayGesture,
@@ -54,9 +55,14 @@ export const CastOverlay: React.FC = () => {
   const dur =
     remoteState?.durationSec ??
     (snapshot.media?.durationMs ? snapshot.media.durationMs / 1000 : 0);
-  const isPlaying = remoteState?.state === "playing" || snapshot.state === "active";
+  const isPlaying = remoteState ? remoteState.state === "playing" : snapshot.state === "active";
   const isMuted = remoteState?.muted ?? false;
   const volume = remoteState?.volume ?? 1;
+  const [seekDraft, setSeekDraft] = useState<number | null>(null);
+  const commitRemoteSeek = (value: number) => {
+    setSeekDraft(null);
+    void remoteSeek(Math.max(0, Math.min(dur, value)));
+  };
 
   return (
     <>
@@ -193,13 +199,15 @@ export const CastOverlay: React.FC = () => {
             </div>
 
             {!isPreparing && (
-              <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--fs-border)]">
+              <div className="space-y-2 pt-2 border-t border-[var(--fs-border)]">
+                <input type="range" min={0} max={dur || 1} step={0.1} disabled={dur <= 0} value={Math.min(dur, seekDraft ?? pos)} aria-label="Remote seek timeline" data-testid="remote-timeline" className="w-full h-8 accent-[var(--fs-accent)]" onChange={e => setSeekDraft(Number(e.currentTarget.value))} onPointerUp={e => commitRemoteSeek(Number(e.currentTarget.value))} onPointerCancel={() => setSeekDraft(null)} onKeyUp={e => { if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"].includes(e.key)) commitRemoteSeek(Number(e.currentTarget.value)); }} />
+                <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
                     onClick={() => void remoteSeek(Math.max(0, pos - 10))}
                     aria-label="Remote skip back 10s"
-                    className="w-8 h-8 rounded-[8px] flex items-center justify-center text-[var(--fs-text-secondary)] hover:text-[var(--fs-text)] hover:bg-[var(--fs-elevated)] cursor-pointer"
+                    className="w-11 h-11 rounded-[8px] flex items-center justify-center text-[var(--fs-text-secondary)] hover:text-[var(--fs-text)] hover:bg-[var(--fs-elevated)] cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                   </button>
@@ -208,7 +216,7 @@ export const CastOverlay: React.FC = () => {
                     onClick={() => void (isPlaying ? remotePause() : remotePlay())}
                     aria-label={isPlaying ? "Remote pause" : "Remote play"}
                     data-testid="btn-remote-play-pause"
-                    className="w-8 h-8 rounded-[8px] flex items-center justify-center bg-[var(--fs-accent)] text-[var(--fs-accent-fg)] hover:bg-[var(--fs-accent-hover)] cursor-pointer"
+                    className="w-11 h-11 rounded-[8px] flex items-center justify-center bg-[var(--fs-accent)] text-[var(--fs-accent-fg)] hover:bg-[var(--fs-accent-hover)] cursor-pointer"
                   >
                     {isPlaying ? (
                       <Pause className="w-3.5 h-3.5 fill-current" />
@@ -218,9 +226,9 @@ export const CastOverlay: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={() => void remoteSeek(pos + 10)}
+                    onClick={() => void remoteSeek(dur > 0 ? Math.min(dur, pos + 10) : pos + 10)}
                     aria-label="Remote skip forward 10s"
-                    className="w-8 h-8 rounded-[8px] flex items-center justify-center text-[var(--fs-text-secondary)] hover:text-[var(--fs-text)] hover:bg-[var(--fs-elevated)] cursor-pointer"
+                    className="w-11 h-11 rounded-[8px] flex items-center justify-center text-[var(--fs-text-secondary)] hover:text-[var(--fs-text)] hover:bg-[var(--fs-elevated)] cursor-pointer"
                   >
                     <RotateCw className="w-3.5 h-3.5" />
                   </button>
@@ -235,7 +243,7 @@ export const CastOverlay: React.FC = () => {
                   type="button"
                   onClick={() => void remoteSetVolume(volume, !isMuted)}
                   aria-label={isMuted ? "Unmute remote" : "Mute remote"}
-                  className="w-8 h-8 rounded-[8px] flex items-center justify-center text-[var(--fs-text-secondary)] hover:text-[var(--fs-text)] hover:bg-[var(--fs-elevated)] cursor-pointer"
+                  className="w-11 h-11 rounded-[8px] flex items-center justify-center text-[var(--fs-text-secondary)] hover:text-[var(--fs-text)] hover:bg-[var(--fs-elevated)] cursor-pointer"
                 >
                   {isMuted ? (
                     <VolumeX className="w-3.5 h-3.5" />
@@ -243,6 +251,11 @@ export const CastOverlay: React.FC = () => {
                     <Volume2 className="w-3.5 h-3.5" />
                   )}
                 </button>
+                </div>
+                <div className="flex items-center gap-3">
+                  <input type="range" min={0} max={1} step={0.05} value={isMuted ? 0 : volume} onChange={e => void remoteSetVolume(Number(e.currentTarget.value), Number(e.currentTarget.value) === 0)} aria-label="Remote volume" className="flex-1 min-w-0 h-9 accent-[var(--fs-accent)]" />
+                  <select aria-label="Remote playback speed" value={remoteState?.playbackRate ?? 1} onChange={e => void remoteSetRate(Number(e.currentTarget.value))} className="h-10 rounded-[8px] px-2 text-xs bg-[var(--fs-elevated)] text-[var(--fs-text)]">{[0.5,0.75,1,1.25,1.5,1.75,2].map(rate => <option key={rate} value={rate}>{rate}x</option>)}</select>
+                </div>
               </div>
             )}
           </motion.div>

@@ -376,7 +376,9 @@ export function usePlayback(item: MediaItem | null) {
 
   const setVolume = useCallback(
     (vol: number) => {
-      engine.playback.setVolume(Math.max(0, Math.min(1, vol)));
+      const next = Math.max(0, Math.min(1, vol));
+      engine.playback.setVolume(next);
+      if (next > 0 && videoRef.current?.muted) engine.playback.setMuted(false);
     },
     [engine]
   );
