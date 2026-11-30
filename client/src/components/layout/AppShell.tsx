@@ -23,7 +23,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   const announcement = useUIStore((s) => s.announcement);
 
   return (
-    <div className={`min-h-screen flex flex-col bg-[var(--fs-bg)] text-[var(--fs-text)] theme-surface-transition ${isConnected ? "" : "v6-pairing-shell"}`}>
+    <div className={`min-h-screen flex flex-col bg-[var(--fs-bg)] text-[var(--fs-text)] theme-surface-transition ${isConnected ? "studio-library-shell" : "v6-pairing-shell"}`}>
       {/* Screen-reader live region */}
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {announcement}

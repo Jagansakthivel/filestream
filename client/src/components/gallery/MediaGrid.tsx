@@ -23,7 +23,7 @@ export const MediaGrid: React.FC<MediaGridProps> = ({
 }) => {
   return (
     <div
-      className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4"
+      className="studio-media-grid grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4"
       data-testid="media-grid"
     >
       {items.map((item) => (

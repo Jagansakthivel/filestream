@@ -95,7 +95,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
   };
 
   return (
-    <div className="flex-1 flex flex-col md:flex-row min-h-0">
+    <div className="studio-library flex-1 flex flex-col md:flex-row min-h-0">
       {/* Hidden File/Folder Pickers */}
       <input
         ref={fileInputRef}
@@ -125,10 +125,10 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
       />
 
       {/* Desktop Integrated Sidebar */}
-      <aside className="hidden md:flex flex-col w-[228px] lg:w-[252px] shrink-0 bg-[var(--fs-nav)] border-r border-[var(--fs-border)] p-4 justify-between theme-surface-transition">
-        <div className="space-y-6">
+      <aside className="studio-library-sidebar hidden md:flex flex-col w-[228px] lg:w-[252px] shrink-0 bg-[var(--fs-nav)] border-r border-[var(--fs-border)] p-4 justify-between theme-surface-transition">
+        <div className="studio-sidebar-top space-y-6">
           {/* Brand Header */}
-          <div className="flex items-center justify-between px-1.5 pt-0.5">
+          <div className="studio-sidebar-brand flex items-center justify-between px-1.5 pt-0.5">
             <div className="flex items-center gap-2.5 min-w-0">
               <FileStreamMark size={22} />
               <span className="font-display text-[15px] font-semibold text-[var(--fs-text)] truncate">
@@ -147,6 +147,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
               type="button"
               onClick={() => setActiveTab("remote")}
               data-testid="tab-remote-library"
+              aria-pressed={activeTab === "remote"}
               className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[10px] text-[13px] font-medium transition-colors cursor-pointer ${
                 activeTab === "remote"
                   ? "bg-[var(--fs-surface)] text-[var(--fs-text)] shadow-[var(--fs-shadow-sm)] border border-[var(--fs-border)]"
@@ -169,6 +170,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
               type="button"
               onClick={() => setActiveTab("local")}
               data-testid="tab-local-library"
+              aria-pressed={activeTab === "local"}
               className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[10px] text-[13px] font-medium transition-colors cursor-pointer ${
                 activeTab === "local"
                   ? "bg-[var(--fs-surface)] text-[var(--fs-text)] shadow-[var(--fs-shadow-sm)] border border-[var(--fs-border)]"
@@ -204,6 +206,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
                   type="button"
                   onClick={() => setFilter(opt.value)}
                   data-testid={`filter-${opt.value}`}
+                  aria-pressed={active}
                   className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[10px] text-[13px] font-medium transition-colors cursor-pointer ${
                     active
                       ? "bg-[var(--fs-elevated)] text-[var(--fs-text)]"
@@ -221,7 +224,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
           </div>
 
           {/* Share Actions */}
-          <div className="space-y-2 pt-2 border-t border-[var(--fs-border)]/70">
+          <div className="studio-sidebar-share space-y-2 pt-2 border-t border-[var(--fs-border)]/70">
             <Button
               type="button"
               variant="primary"
@@ -248,7 +251,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
         </div>
 
         {/* Sidebar Footer */}
-        <div className="space-y-3 pt-4 border-t border-[var(--fs-border)]/70">
+        <div className="studio-sidebar-footer space-y-3 pt-4 border-t border-[var(--fs-border)]/70">
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
@@ -278,9 +281,9 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
       </aside>
 
       {/* Main Gallery Area */}
-      <section className="flex-1 min-w-0 flex flex-col">
+      <section className="studio-library-main flex-1 min-w-0 flex flex-col">
         {/* Top Gallery Header */}
-        <div className="px-4 sm:px-6 lg:px-8 pt-5 pb-4 flex flex-col gap-4">
+        <div className="studio-library-heading px-4 sm:px-6 lg:px-8 pt-5 pb-4 flex flex-col gap-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h1 className="font-display text-2xl sm:text-[28px] font-semibold text-[var(--fs-text)]">
@@ -362,7 +365,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
         </div>
 
         {/* Scrollable Media Grid */}
-        <div className="flex-1 px-4 sm:px-6 lg:px-8 pb-28 md:pb-8">
+        <div className="studio-library-content flex-1 px-4 sm:px-6 lg:px-8 pb-28 md:pb-8">
           {visibleItems.length > 0 ? (
             <MediaGrid
               items={visibleItems}
@@ -375,10 +378,10 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
             />
           ) : (
             <div
-              className="rounded-[20px] bg-[var(--fs-surface)] border border-[var(--fs-border)] p-8 sm:p-12 flex flex-col items-center justify-center text-center my-2"
+              className="studio-empty-state rounded-[20px] bg-[var(--fs-surface)] border border-[var(--fs-border)] p-8 sm:p-12 flex flex-col items-center justify-center text-center my-2"
               data-testid="library-empty-state"
             >
-              <div className="w-12 h-12 rounded-2xl bg-[var(--fs-hero)] border border-[var(--fs-border)] flex items-center justify-center mb-4">
+              <div className="studio-empty-icon w-12 h-12 rounded-2xl bg-[var(--fs-hero)] border border-[var(--fs-border)] flex items-center justify-center mb-4">
                 <ImageIcon className="w-5 h-5 text-[var(--fs-accent)]" />
               </div>
               <h2 className="font-display text-lg font-semibold text-[var(--fs-text)]">
@@ -396,7 +399,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
                     : "Share files on your other device, or share from this device below."}
               </p>
               {!searchQuery && filter === "all" && (
-                <div className="flex items-center justify-center gap-2.5 mt-5 flex-wrap">
+                <div className="studio-empty-actions flex items-center justify-center gap-2.5 mt-5 flex-wrap">
                   <Button variant="primary" size="md" onClick={handleChooseFiles}>
                     <Plus className="w-4 h-4" />
                     <span>Choose photos and videos</span>
@@ -413,7 +416,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
       </section>
 
       {/* Mobile Bottom Navigation & Share Dock */}
-      <div className="md:hidden fixed bottom-0 inset-x-0 z-30 px-3 pt-2 pb-[calc(0.65rem+env(safe-area-inset-bottom))] bg-[var(--fs-nav)]/95 backdrop-blur-md border-t border-[var(--fs-border)] flex items-center justify-between gap-2">
+      <div className="studio-mobile-dock md:hidden fixed bottom-0 inset-x-0 z-30 px-3 pt-2 pb-[calc(0.65rem+env(safe-area-inset-bottom))] bg-[var(--fs-nav)]/95 backdrop-blur-md border-t border-[var(--fs-border)] flex items-center justify-between gap-2">
         <div className="flex-1 flex items-center p-1 rounded-[12px] bg-[var(--fs-elevated)] border border-[var(--fs-border)] min-w-0">
           <button
             type="button"

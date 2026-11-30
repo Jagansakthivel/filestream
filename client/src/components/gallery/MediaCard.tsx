@@ -49,7 +49,7 @@ export const MediaCard: React.FC<MediaCardProps> = ({
       transition={{ duration: 0.18 }}
       whileTap={reducedMotion ? undefined : { scale: 0.985 }}
       data-testid={`media-card-${item.id}`}
-      className={`group relative rounded-[14px] bg-[var(--fs-surface)] border transition-colors duration-150 overflow-hidden ${
+      className={`studio-media-card group relative rounded-[14px] bg-[var(--fs-surface)] border transition-colors duration-150 overflow-hidden ${
         isSelected
           ? "border-[var(--fs-accent)] ring-1 ring-[var(--fs-accent)]/40"
           : "border-[var(--fs-border)] hover:border-[var(--fs-text-secondary)]/50"
@@ -65,7 +65,7 @@ export const MediaCard: React.FC<MediaCardProps> = ({
         className="w-full text-left block focus:outline-none cursor-pointer"
         aria-label={`Open ${item.filename}`}
       >
-        <div className="relative aspect-[4/3] w-full bg-[var(--fs-elevated)] overflow-hidden">
+        <div className="studio-media-thumb relative aspect-[4/3] w-full bg-[var(--fs-elevated)] overflow-hidden">
           {thumbUrl ? (
             <img
               src={thumbUrl}
@@ -110,7 +110,7 @@ export const MediaCard: React.FC<MediaCardProps> = ({
 
       {/* Contextual Info & Remove Actions (only visible on hover/focus or when info open) */}
       <div
-        className={`absolute top-2 left-2 flex items-center gap-1 transition-opacity duration-150 ${
+        className={`studio-media-actions absolute top-2 left-2 flex items-center gap-1 transition-opacity duration-150 ${
           showInfo
             ? "opacity-100"
             : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"
