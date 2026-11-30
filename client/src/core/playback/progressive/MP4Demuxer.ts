@@ -31,7 +31,7 @@ export type MP4DemuxerEvents = {
     tracks: DemuxedTrackInfo[];
   };
   initSegments: { generation: number; segments: InitSegmentPayload[] };
-  mediaSegment: { generation: number } & MediaSegmentPayload;
+  mediaSegment: { generation: number; seekGeneration: number } & MediaSegmentPayload;
   seekReady: {
     generation: number;
     seekGeneration: number;
@@ -126,7 +126,7 @@ export class MP4Demuxer extends TypedEventEmitter<MP4DemuxerEvents> {
   }
 
   appendRange(fileStart: number, buffer: ArrayBuffer, isLast = false): void {
-    const transferable = buffer.slice(0);
+    const transferable = buffer;
     this.post(
       {
         type: "append-range",

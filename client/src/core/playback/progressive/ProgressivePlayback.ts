@@ -62,6 +62,8 @@ export class ProgressivePlayback extends TypedEventEmitter<ProgressivePlaybackEv
   private monitorTimer: ReturnType<typeof setInterval> | null = null;
   private unsubscribers: Array<() => void> = [];
   private videoBindAbort: AbortController | null = null;
+  private workerSeekGeneration = 0;
+  private evictionPending = false;
   private pendingNeedRange: { offset: number; length: number } | null = null;
 
   constructor(
@@ -222,7 +224,7 @@ export class ProgressivePlayback extends TypedEventEmitter<ProgressivePlaybackEv
         void this.onInitSegments(segments);
       }),
       this.demuxer.on("mediaSegment", (seg) => {
-        if (seg.generation !== this.generation) {
+        if (seg.generation !== this.generation || seg.seekGeneration !== this.workerSeekGeneration || this.awaitingSeekReady) {
           this.seekDiagnostics.recordStaleDiscarded();
           return;
         }
@@ -281,7 +283,11 @@ export class ProgressivePlayback extends TypedEventEmitter<ProgressivePlaybackEv
     this.diagnostics.reset(item.size);
     this.seekDiagnostics.reset();
     this.seekGen.advance();
-    this.planner = new SeekRangePlanner(item.size, 256 * 1024, 512 * 1024);
+    this.workerSeekGeneration = 0;
+    this.awaitingSeekReady = false;
+    this.pendingSeekTargetSec = null;
+    this.pendingNeedRange = null;
+    this.planner = new SeekRangePlanner(item.size, 256 * 1024, 1024 * 1024);
 
     this.setState("loading-metadata");
     this.generation = this.demuxer.init(
@@ -298,7 +304,7 @@ export class ProgressivePlayback extends TypedEventEmitter<ProgressivePlaybackEv
 
     this.monitorTimer = setInterval(() => {
       void this.pumpBufferDemand();
-    }, 400);
+    }, 100);
 
     await this.fetchRange(initial.offset, initial.length, initial.isLast);
   }
@@ -325,6 +331,8 @@ export class ProgressivePlayback extends TypedEventEmitter<ProgressivePlaybackEv
     if (!this.mediaItem || !this.planner) return;
     const gen = this.generation;
     const sg = this.seekGen.id;
+    const planner = this.planner;
+    let streamIdForCleanup: number | null = null;
     this.fetchingRange = true;
 
     try {
@@ -332,14 +340,16 @@ export class ProgressivePlayback extends TypedEventEmitter<ProgressivePlaybackEv
         mediaId: this.mediaItem.id,
         offset,
         length,
+        preferredChunkSize: 32 * 1024,
       });
+      streamIdForCleanup = streamId;
       this.activeStreamIds.add(streamId);
 
       const res = await promise;
       this.activeStreamIds.delete(streamId);
 
       const isStale = gen !== this.generation || !this.seekGen.isCurrent(sg);
-      this.planner.recordReceived(offset, res.bytes.byteLength, isStale);
+      planner.recordReceived(offset, res.bytes.byteLength, isStale, 32 * 1024);
 
       if (isStale) {
         this.seekDiagnostics.recordStaleDiscarded();
@@ -364,6 +374,7 @@ export class ProgressivePlayback extends TypedEventEmitter<ProgressivePlaybackEv
         err instanceof Error ? err.message : String(err)
       );
     } finally {
+      if (streamIdForCleanup !== null) this.activeStreamIds.delete(streamIdForCleanup);
       if (gen === this.generation && this.seekGen.isCurrent(sg)) {
         this.fetchingRange = false;
         const queued = this.pendingNeedRange;
@@ -454,9 +465,15 @@ export class ProgressivePlayback extends TypedEventEmitter<ProgressivePlaybackEv
 
       if (this.videoEl) {
         if (this.state === "seeking" && this.pendingSeekTargetSec !== null) {
-          this.suppressSeekingUntilMs = performance.now() + 300;
-          this.videoEl.currentTime = this.pendingSeekTargetSec;
-          this.pendingSeekTargetSec = null;
+          const target = this.pendingSeekTargetSec;
+          const buffered = this.videoEl.buffered;
+          const targetBuffered = computeBufferAheadSec(target, buffered) > 0 ||
+            (this.eofReached && target >= this.knownDurationSec - 0.1);
+          if (targetBuffered) {
+            this.suppressSeekingUntilMs = performance.now() + 500;
+            this.videoEl.currentTime = target;
+            this.pendingSeekTargetSec = null;
+          }
         }
         const ahead = computeBufferAheadSec(
           this.videoEl.currentTime,
@@ -475,7 +492,8 @@ export class ProgressivePlayback extends TypedEventEmitter<ProgressivePlaybackEv
         ) {
           this.seekDiagnostics.recordSeekFirstFrame();
           if (this.seekController.resumeAfterSeek) {
-            await this.play();
+            this.setState("buffering");
+            void this.play().catch(err => this.fail("SEEK_PLAY_ERROR", err instanceof Error ? err.message : String(err)));
           } else {
             this.seekDiagnostics.recordSeekResumed(this.videoEl.currentTime);
             this.setState("paused");
@@ -543,7 +561,6 @@ export class ProgressivePlayback extends TypedEventEmitter<ProgressivePlaybackEv
       this.state === "loading-metadata" ||
       this.state === "checking-codecs" ||
       this.state === "initializing" ||
-      this.state === "seeking" ||
       this.state === "error" ||
       this.state === "unsupported"
     ) {
@@ -551,14 +568,15 @@ export class ProgressivePlayback extends TypedEventEmitter<ProgressivePlaybackEv
     }
 
     const decision = this.bufferManager.evaluate(
-      this.videoEl.currentTime,
+      this.pendingSeekTargetSec ?? this.videoEl.currentTime,
       this.videoEl.buffered,
       this.mse.totalPendingBytes,
       this.eofReached || this.planner.isAtEnd
     );
 
-    if (decision.evictBeforeSec !== null) {
-      void this.mse.evictBefore(decision.evictBeforeSec);
+    if (decision.evictBeforeSec !== null && !this.evictionPending && this.state !== "seeking") {
+      this.evictionPending = true;
+      void this.mse.evictBefore(decision.evictBeforeSec).catch(() => {}).finally(() => { this.evictionPending = false; });
     }
 
     if (decision.shouldPauseWorker && !this.workerPaused) {
@@ -610,9 +628,9 @@ export class ProgressivePlayback extends TypedEventEmitter<ProgressivePlaybackEv
       : Infinity;
     const targetTimeSec = Math.max(0, Math.min(rawTimeSec, duration));
 
-    // 1. Check if already within buffered ranges -> instant buffered seek
+    // An in-flight seek has already invalidated the demuxer; do not reuse its old buffer.
     const buffered = this.videoEl.buffered;
-    for (let i = 0; i < buffered.length; i++) {
+    for (let i = 0; !this.awaitingSeekReady && this.state !== "seeking" && i < buffered.length; i++) {
       if (
         targetTimeSec >= buffered.start(i) &&
         targetTimeSec <= buffered.end(i)
@@ -636,6 +654,9 @@ export class ProgressivePlayback extends TypedEventEmitter<ProgressivePlaybackEv
 
     // 2. Unbuffered random-access seek: advance generation, cancel obsolete work
     const sg = this.seekGen.advance();
+    this.workerSeekGeneration = sg;
+    this.pendingNeedRange = null;
+    this.pendingSeekTargetSec = targetTimeSec;
     for (const id of this.activeStreamIds) {
       this.rangeManager.cancelTransfer(id, "Superseded by seek");
       this.seekDiagnostics.recordCancelledRequest();
@@ -725,6 +746,8 @@ export class ProgressivePlayback extends TypedEventEmitter<ProgressivePlaybackEv
       this.mediaItem = null;
     }
     this.fetchingRange = false;
+    this.awaitingSeekReady = false;
+    this.pendingSeekTargetSec = null;
     this.pendingNeedRange = null;
   }
 

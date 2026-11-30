@@ -16,6 +16,7 @@ let isoFile: ISOFile<unknown, unknown> | null = null;
 let metadataReady = false;
 let lastAppendProcessingStart = 0;
 let pendingFlush = false;
+let startOnNextRange = false;
 let configuredTracks: Array<{ id: number; nbSamples: number }> = [];
 let cachedMetadataChunks: Array<{ fileStart: number; buffer: ArrayBuffer }> = [];
 let cachedVideoTrackId: number | null = null;
@@ -186,6 +187,7 @@ function resetIsoFile(gen: number): void {
       {
         type: "media-segment",
         generation: gen,
+        seekGeneration: currentSeekGeneration,
         trackId: id,
         buffer: copy,
         nextSample,
@@ -211,6 +213,7 @@ self.addEventListener("message", (ev: MessageEvent<WorkerInMessage>) => {
     case "init": {
       currentGeneration = msg.generation;
       currentSeekGeneration = 0;
+      startOnNextRange = false;
       fileSize = msg.fileSize;
       maxMetadataBytes = msg.maxMetadataBytes;
       configuredTracks = [];
@@ -234,6 +237,11 @@ self.addEventListener("message", (ev: MessageEvent<WorkerInMessage>) => {
         lastAppendProcessingStart = performance.now();
         const mp4Buf = MP4BoxBuffer.fromArrayBuffer(msg.buffer, msg.fileStart);
         const nextOffset = isoFile.appendBuffer(mp4Buf, msg.isLast);
+        if (startOnNextRange) {
+          startOnNextRange = false;
+          isoFile.start();
+          isoFile.processSamples(false);
+        }
 
         if (msg.isLast) {
           isoFile.flush();
@@ -441,7 +449,8 @@ self.addEventListener("message", (ev: MessageEvent<WorkerInMessage>) => {
         if (!Number.isFinite(rawMinOffset)) {
           rawMinOffset = isoFile.seek(alignedTimeSec, msg.useRap).offset;
         }
-        isoFile.start();
+        // Wait until the receiver clears old SourceBuffers and supplies new bytes.
+        startOnNextRange = true;
 
         post({
           type: "seek-ready",

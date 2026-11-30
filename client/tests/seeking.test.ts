@@ -42,6 +42,15 @@ describe("Phase 4 Seeking, KeyframeIndex, & Regression Audit", () => {
     expect(planner.duplicateSourceBytes).toBe(0);
   });
 
+  it("re-fetches partially overlapping and sequential evicted bytes after a seek", () => {
+    const p = new SeekRangePlanner(10000, 1000, 2000);
+    p.recordReceived(0, 5000);
+    expect(p.planSeekAt(4000, 2000, true)).toEqual({offset:4000,length:2000,isLast:false});
+    p.recordReceived(4000, 2000);
+    expect(p.planSeekAt(1000, 2000, true)).toEqual({offset:1000,length:2000,isLast:false});
+    expect(p.planNextSequential()).toEqual({offset:3000,length:2000,isLast:false});
+  });
+
   it("SeekRangePlanner rejects out-of-bounds offsets and tracks cancelled bytes", () => {
     const planner = new SeekRangePlanner(10_000, 1000, 2000);
     expect(planner.planSeekAt(-1)).toBeNull();
