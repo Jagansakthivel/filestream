@@ -86,9 +86,7 @@ export class FileStreamEngine {
       this.config.maxBlobPlaybackBytes
     );
     this.casting = new CastManager({
-      getLocalDeviceId: () =>
-        (this.session as unknown as { sessionInfo?: { peerId?: string } })
-          .sessionInfo?.peerId ?? "local-device",
+      getLocalDeviceId: () => this.session.currentSession?.peerId ?? "local-device",
       getRemotePeerId: () => this.session.getSnapshot().remotePeerId,
       isPeerApproved: () => {
         const snap = this.session.getSnapshot();
@@ -119,7 +117,12 @@ export class FileStreamEngine {
       this.mediaChannel.attach(dc);
     });
     this.session.on("expired", () => {
-      this.cleanupMediaState();
+      this.rangeManager.cancelAll();
+      this.thumbnailScheduler.cancelAll();
+      this.remoteLibrary.invalidate();
+      this.casting.handlePeerDisconnected();
+      this.playback.stopActive();
+      this.urlRegistry.revokeAll();
     });
     this.session.on("peerDisconnected", () => {
       this.rangeManager.cancelAll();

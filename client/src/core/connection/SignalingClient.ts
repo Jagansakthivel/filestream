@@ -17,6 +17,9 @@ export class SignalingClient extends TypedEventEmitter<SignalingEvents> {
   private ws: WebSocket | null = null;
   private state: SignalingState = "disconnected";
   private readonly serverUrl: string;
+  private authTimer: ReturnType<typeof setTimeout> | null = null;
+  private heartbeat: ReturnType<typeof setInterval> | null = null;
+  private lastPongAt = 0;
 
   constructor(serverUrl: string) {
     super();
@@ -42,6 +45,7 @@ export class SignalingClient extends TypedEventEmitter<SignalingEvents> {
 
     const ws = new WebSocket(url);
     this.ws = ws;
+    this.authTimer = setTimeout(() => { if (this.ws === ws) ws.close(4007, "Signaling authentication timed out"); }, 12000);
 
     ws.addEventListener("open", () => {
       if (this.ws !== ws) return;
@@ -63,15 +67,27 @@ export class SignalingClient extends TypedEventEmitter<SignalingEvents> {
         this.emit("error", new Error("Invalid signaling message schema"));
         return;
       }
-      if (parsed.data.type === "room:joined") {
+      if (parsed.data.type === "room:joined" && this.state !== "connected") {
+        this.clearTimers();
+        this.lastPongAt = Date.now();
         this.setState("connected");
+        this.heartbeat = setInterval(() => {
+          if (this.ws !== ws) return;
+          if (Date.now() - this.lastPongAt > 45000) {
+            ws.close(4007, "Signaling heartbeat timed out");
+            return;
+          }
+          this.send({ type: "connection:ping", ts: Date.now() });
+        }, 15000);
       }
+      if (parsed.data.type === "connection:pong") this.lastPongAt = Date.now();
       this.emit("message", parsed.data);
     });
 
     ws.addEventListener("close", (ev) => {
       if (this.ws !== ws) return;
       this.ws = null;
+      this.clearTimers();
       this.setState("closed");
       this.emit("close", { code: ev.code, reason: ev.reason });
     });
@@ -83,14 +99,21 @@ export class SignalingClient extends TypedEventEmitter<SignalingEvents> {
   }
 
   send(msg: ClientSignalingMessage): boolean {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN || this.state !== "connected") {
       return false;
     }
-    this.ws.send(JSON.stringify(msg));
-    return true;
+    try { this.ws.send(JSON.stringify(msg)); return true; } catch { return false; }
+  }
+
+  private clearTimers(): void {
+    if (this.authTimer !== null) clearTimeout(this.authTimer);
+    if (this.heartbeat !== null) clearInterval(this.heartbeat);
+    this.authTimer = null;
+    this.heartbeat = null;
   }
 
   disconnect(): void {
+    this.clearTimers();
     const ws = this.ws;
     this.ws = null;
     if (ws) {

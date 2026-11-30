@@ -68,7 +68,9 @@ export class PeerConnectionManager extends TypedEventEmitter<PeerConnectionEvent
     if (this.pc && this.pc.connectionState !== "closed" && this.pc.connectionState !== "failed") {
       return; // Preserve healthy PeerConnection on WS reconnect
     }
+    const earlyCandidates = this.pc ? [] : this.pendingIceCandidates.slice();
     this.cleanupPeer();
+    this.pendingIceCandidates = earlyCandidates;
 
     const pc = new RTCPeerConnection({ iceServers: this.iceServers });
     this.pc = pc;
@@ -132,8 +134,9 @@ export class PeerConnectionManager extends TypedEventEmitter<PeerConnectionEvent
       if (this.controlDc === dc) this.emit("controlChannelClose", undefined);
     });
     dc.addEventListener("error", () => {
-      this.emit("error", new Error("Control DataChannel error"));
+      if (this.controlDc === dc) this.emit("error", new Error("Control DataChannel error"));
     });
+    if (dc.readyState === "open") this.emit("controlChannelOpen", dc);
   }
 
   private attachMediaChannel(dc: RTCDataChannel): void {
@@ -146,18 +149,20 @@ export class PeerConnectionManager extends TypedEventEmitter<PeerConnectionEvent
       if (this.mediaDc === dc) this.emit("mediaChannelClose", undefined);
     });
     dc.addEventListener("error", () => {
-      this.emit("error", new Error("Media DataChannel error"));
+      if (this.mediaDc === dc) this.emit("error", new Error("Media DataChannel error"));
     });
+    if (dc.readyState === "open") this.emit("mediaChannelOpen", dc);
   }
 
   private async createAndSendOffer(iceRestart: boolean): Promise<void> {
     const pc = this.pc;
-    if (!pc) return;
+    if (!pc || this.makingOffer || pc.signalingState !== "stable") return;
     try {
       this.makingOffer = true;
       const offer = await pc.createOffer({ iceRestart });
       if (this.pc !== pc || pc.signalingState !== "stable") return;
       await pc.setLocalDescription(offer);
+      if (this.pc !== pc) return;
       if (pc.localDescription?.sdp) {
         this.signaling.send({
           type: "webrtc:offer",
@@ -167,12 +172,12 @@ export class PeerConnectionManager extends TypedEventEmitter<PeerConnectionEvent
     } catch (err) {
       this.emit("error", err instanceof Error ? err : new Error(String(err)));
     } finally {
-      this.makingOffer = false;
+      if (this.pc === pc) this.makingOffer = false;
     }
   }
 
   async handleOffer(sdp: string): Promise<void> {
-    if (!this.pc) {
+    if (!this.pc || this.pc.connectionState === "failed" || this.pc.connectionState === "closed") {
       this.start();
     }
     const pc = this.pc!;
@@ -184,10 +189,13 @@ export class PeerConnectionManager extends TypedEventEmitter<PeerConnectionEvent
     if (this.ignoreOffer) return;
 
     await pc.setRemoteDescription({ type: "offer", sdp });
+    if (this.pc !== pc) return;
     await this.flushPendingIceCandidates();
+    if (this.pc !== pc) return;
 
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
+    if (this.pc !== pc) return;
     if (pc.localDescription?.sdp) {
       this.signaling.send({
         type: "webrtc:answer",
@@ -198,16 +206,16 @@ export class PeerConnectionManager extends TypedEventEmitter<PeerConnectionEvent
 
   async handleAnswer(sdp: string): Promise<void> {
     const pc = this.pc;
-    if (!pc) return;
+    if (!pc || pc.signalingState !== "have-local-offer") return;
     await pc.setRemoteDescription({ type: "answer", sdp });
+    if (this.pc !== pc) return;
     await this.flushPendingIceCandidates();
   }
 
   async handleIceCandidate(candidate: RTCIceCandidateInit): Promise<void> {
     const pc = this.pc;
-    if (!pc) return;
-    if (!pc.remoteDescription) {
-      this.pendingIceCandidates.push(candidate);
+    if (!pc || !pc.remoteDescription) {
+      if (this.pendingIceCandidates.length < 128) this.pendingIceCandidates.push(candidate);
       return;
     }
     try {
@@ -233,9 +241,16 @@ export class PeerConnectionManager extends TypedEventEmitter<PeerConnectionEvent
   }
 
   async restartIce(): Promise<void> {
-    if (!this.pc) return;
     if (this.role === "host") {
-      this.pc.restartIce();
+      if (!this.pc || this.pc.connectionState === "closed") {
+        this.start();
+        return;
+      }
+      if (this.makingOffer) return;
+      if (this.pc.signalingState === "have-local-offer" && this.pc.localDescription?.sdp) {
+        this.signaling.send({ type: "webrtc:offer", sdp: this.pc.localDescription.sdp });
+        return;
+      }
       await this.createAndSendOffer(true);
     } else {
       this.signaling.send({

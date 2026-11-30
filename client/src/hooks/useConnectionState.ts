@@ -140,6 +140,8 @@ function derivePhase(
   }
 
   if (session?.role === "host" && !snap.remotePeerId) {
+    if (snap.signalingState === "connecting" || snap.signalingState === "authenticating") return "creating-room";
+    if (snap.signalingState === "closed") return "disconnected";
     return "waiting-for-peer";
   }
 
@@ -177,7 +179,10 @@ export function useConnectionState() {
         setSession(engine.session.currentSession ? { ...engine.session.currentSession } : null);
         if (snap.lastError) {
           setErrorMessage(snap.lastError);
+        } else if (snap.controlChannelState === "open" && snap.mediaChannelState === "open") {
+          setErrorMessage(null);
         }
+        if (snap.pairingStatus === "idle" || snap.pairingStatus === "expired") setPendingGuest(null);
       }),
       engine.session.on("pendingGuest", (guest) => {
         setPendingGuest(guest);
@@ -250,8 +255,12 @@ export function useConnectionState() {
 
   const approveGuest = async () => {
     if (!pendingGuest) return;
-    await engine.session.approveGuest(pendingGuest.peerId);
-    setPendingGuest(null);
+    try {
+      await engine.session.approveGuest(pendingGuest.peerId);
+      setPendingGuest(null);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : String(err));
+    }
   };
 
   const declineGuest = async () => {

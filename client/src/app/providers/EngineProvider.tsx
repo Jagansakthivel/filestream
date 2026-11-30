@@ -38,8 +38,8 @@ export const EngineProvider: React.FC<{ children: React.ReactNode }> = ({
       const nextSearch = params.toString();
       const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash}`;
       window.history.replaceState(null, "", cleanUrl);
-      void engine.session.joinRoom({ qrToken }).catch(() => {
-        // Error surfaced via SessionManager snapshot/error listeners
+      void engine.session.joinRoom({ qrToken }).catch(err => {
+        engine.session.reportError(err);
       });
     }
   }, [engine]);
