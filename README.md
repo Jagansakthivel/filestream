@@ -8,12 +8,20 @@ FileStream is a private, zero-cloud browser-to-browser media streaming and cross
 
 ---
 
+## Interface
+
+| Pairing | Media library |
+| --- | --- |
+| ![Pairing screen](docs/screenshots/filestream-pairing-demo.webp) | ![Media library](docs/screenshots/filestream-library.webp) |
+
+Playback and connectivity are under active development and may vary by browser and network.
+
 ## Highlights
 
 - **Direct P2P Streaming**: Video and image assets are streamed directly from device storage to peer displays without cloud media relays or storage.
 - **Studio Interface**: Responsive pairing, media library and cinema-focused player with light and dark themes.
-- **Progressive MP4 & Seeking**: Keyframe-aligned remote seeking, dynamic chunk buffering, and cancellation tokens prevent network stalls.
-- **Cross-Device Casting**: Cast playback seamlessly to remote connected displays with bidirectional ownership routing and playback state sync.
+- **Progressive MP4 & Seeking**: Keyframe-aligned remote seeking, dynamic chunk buffering, and cancellation tokens help manage network stalls.
+- **Cross-Device Casting**: Cast playback to remote connected displays with bidirectional ownership routing and playback state sync.
 - **Zero-Cloud Signaling**: Ultra-lightweight Cloudflare Workers + Durable Objects with WebSocket Hibernation for pairing and WebRTC negotiation.
 - **High-Security Pairing**: 4-digit PINs and secure QR invitation codes with mandatory host approval dialogs.
 
@@ -69,10 +77,10 @@ cd ../client && npm install
 
 ### 2. Run Tests & Validation
 ```bash
-# Server tests (19 passing)
+# Server tests
 cd server && npm test
 
-# Client tests (29 passing)
+# Client tests
 cd ../client && npm test
 ```
 
