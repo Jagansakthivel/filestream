@@ -234,3 +234,52 @@ body {
  50% { filter: drop-shadow(0 0 2px rgba(255,99,42,.17)); }
 }
 @media (prefers-reduced-motion: reduce) { .v6-pair-schematic img { animation: none; } }
+
+
+/* Mobile pairing: compact, readable and usable in short browser viewports. */
+@media (max-width: 767px) {
+  .v6-pair-grid {
+    --v6-mobile-gutter: max(20px, calc((100% - 420px) / 2));
+    --v6-mobile-qr: clamp(176px, 23dvh, 188px);
+    --v6-mobile-key: clamp(48px, 6.5dvh, 56px);
+  }
+  .v6-pairing-shell .v6-pairing-header {
+    height: calc(64px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) max(20px, calc((100% - 420px) / 2)) 0;
+  }
+  .v6-pairing-header > div:first-child > span { font-size: 22px; }
+  .v6-pair-hero {
+    padding: calc(72px + env(safe-area-inset-top)) var(--v6-mobile-gutter) 22px;
+    min-height: 0;
+    flex: none;
+  }
+  .v6-pair-hero h1 { font-size: clamp(30px, 8.7vw, 36px); line-height: 1.06; }
+  .v6-pair-hero p { font-size: 14px; margin-top: 10px; }
+  .v6-pair-actions { padding: 18px var(--v6-mobile-gutter) max(12px, env(safe-area-inset-bottom)); }
+  .v6-pair-scan { padding-bottom: 16px; }
+  .v6-pair-scan h2 { font-size: 21px; }
+  .v6-qr-paper { width: var(--v6-mobile-qr); height: var(--v6-mobile-qr); margin-top: 16px; padding: 10px; }
+  .v6-qr-paper img, .v6-qr-loading { width: calc(var(--v6-mobile-qr) - 20px); height: calc(var(--v6-mobile-qr) - 20px); }
+  .v6-pair-code { padding-top: 14px; gap: 8px; }
+  .v6-pin-label { font-size: 14px; }
+  .v6-pin-display { gap: 8px; }
+  .v6-pin-display > div { height: var(--v6-mobile-key); font-size: 27px; }
+  .v6-pair-code .v6-join-pin { margin-top: 6px; height: 44px; }
+  .v6-pair-code .v6-copy-pin, .v6-new-pin { height: 44px; min-height: 44px; font-size: 13px; }
+  .v6-pair-status { padding-top: 4px; align-items: center; font-size: 12px; }
+  .v6-pair-status button { min-height: 44px; }
+}
+@media (max-width: 767px) and (max-height: 720px) {
+  .v6-pair-hero { padding-top: calc(64px + env(safe-area-inset-top)); padding-bottom: 16px; }
+  .v6-pair-hero h1 { font-size: clamp(28px, 8vw, 32px); }
+  .v6-pair-actions { padding-top: 14px; }
+  .v6-pair-scan { padding-bottom: 12px; }
+  .v6-qr-paper { margin-top: 12px; }
+  .v6-pair-code { gap: 6px; padding-top: 10px; }
+  .v6-pair-code .v6-join-pin { margin-top: 4px; }
+}
+@media (max-width: 340px) {
+  .v6-pair-grid { --v6-mobile-gutter: 16px; }
+  .v6-pairing-shell .v6-pairing-header { padding-inline: 16px; }
+  .v6-pairing-header > div:first-child > span { font-size: 20px; }
+}
