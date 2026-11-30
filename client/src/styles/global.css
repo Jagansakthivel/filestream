@@ -223,3 +223,14 @@ body {
   .v6-pair-grid { grid-template-columns: minmax(0,53fr) minmax(0,47fr); }
   .v6-pair-hero,.v6-pair-actions { padding-inline: 6%; }
 }
+
+
+/* Preserve the schematic's intrinsic aspect ratio and animate the signal. */
+@media (min-width: 768px) {
+ .v6-pair-schematic img { flex-shrink: 0; object-fit: contain; animation: v6-device-signal 3s ease-in-out infinite; }
+}
+@keyframes v6-device-signal {
+ 0%,100% { filter: none; }
+ 50% { filter: drop-shadow(0 0 2px rgba(255,99,42,.17)); }
+}
+@media (prefers-reduced-motion: reduce) { .v6-pair-schematic img { animation: none; } }
