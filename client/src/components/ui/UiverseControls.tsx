@@ -8,10 +8,21 @@ import { useTheme } from "../../hooks/useTheme.js";
  * Uiverse-inspired Sun/Moon tactile theme switch (MIT).
  * Adapted to FileStream V6 semantic tokens & reduced-motion support.
  */
-export const ThemeSwitch: React.FC<{ className?: string }> = ({ className = "" }) => {
+export const ThemeSwitch: React.FC<{ className?: string; figmaV6?: boolean }> = ({ className = "", figmaV6 = false }) => {
   const { resolved, toggleTheme } = useTheme();
   const reducedMotion = useReducedMotion();
   const isDark = resolved === "dark";
+  if (figmaV6) return (
+    <button type="button" onClick={toggleTheme} role="switch" aria-checked={isDark}
+      aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"} data-testid="theme-switch"
+      className={`v6-theme-switch ${className}`}>
+      <span className="v6-theme-thumb" aria-hidden="true" />
+      <img className="v6-theme-sun v6-light-asset" src="/figma-v6/sun-light.svg" alt="" />
+      <img className="v6-theme-moon v6-light-asset" src="/figma-v6/moon-light.svg" alt="" />
+      <img className="v6-theme-sun v6-dark-asset" src="/figma-v6/sun-dark.svg" alt="" />
+      <img className="v6-theme-moon v6-dark-asset" src="/figma-v6/moon-dark.svg" alt="" />
+    </button>
+  );
 
   return (
     <button

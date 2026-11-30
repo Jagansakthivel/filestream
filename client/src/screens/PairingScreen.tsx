@@ -26,7 +26,7 @@ export const PairingScreen: React.FC<PairingScreenProps> = (props) => {
   const setJoinModalOpen = useUIStore((s) => s.setJoinModalOpen);
 
   return (
-    <div className="flex-1 flex items-center justify-center">
+    <div className="flex-1 flex flex-col min-w-0">
       <PairingHub
         {...props}
         joinModalOpen={joinModalOpen}

@@ -1,7 +1,6 @@
 import {
   AlertCircle,
   Check,
-  KeyRound,
   RefreshCw,
   ShieldCheck,
   X,
@@ -9,7 +8,7 @@ import {
 import { AnimatePresence, motion } from "motion/react";
 import QRCode from "qrcode";
 import React, { useEffect, useRef, useState } from "react";
-import { FileStreamMark } from "../../assets/FileStreamMark.js";
+import { useUIStore } from "../../stores/useUIStore.js";
 import type { RoomSessionInfo } from "../../core/connection/ConnectionState.js";
 import type {
   ConnectionErrorInfo,
@@ -23,7 +22,6 @@ import {
   LoadingPulse,
   PinKeycap,
 } from "../ui/UiverseControls.js";
-import { DeviceBridgeIllustration } from "./DeviceBridgeIllustration.js";
 
 interface PairingHubProps {
   phase: ConnectionPhase;
@@ -55,6 +53,7 @@ export const PairingHub: React.FC<PairingHubProps> = ({
   onSetJoinModalOpen,
 }) => {
   const reducedMotion = useReducedMotion();
+  const openSettings = useUIStore((s) => s.setSettingsOpen);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [pinDigits, setPinDigits] = useState<string[]>(["", "", "", ""]);
   const [joiningBusy, setJoiningBusy] = useState(false);
@@ -216,43 +215,24 @@ export const PairingHub: React.FC<PairingHubProps> = ({
                   : null;
 
   return (
-    <div className="flex-1 flex items-center justify-center px-4 py-6 sm:px-6 md:py-10">
-      <div className="w-full max-w-[1040px] grid grid-cols-1 md:grid-cols-[1.08fr_0.92fr] gap-5 md:gap-7 items-stretch">
-        {/* Left Hero Column (V6 Asymmetrical Editorial Composition) */}
-        <motion.section
-          initial={reducedMotion ? false : { opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.24 }}
-          className="rounded-[24px] bg-[var(--fs-hero)] border border-[var(--fs-border)]/80 p-6 sm:p-9 flex flex-col justify-between gap-6 theme-surface-transition"
-        >
-          <div className="space-y-5">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[var(--fs-surface)]/80 border border-[var(--fs-border)] text-xs font-medium text-[var(--fs-text-secondary)]">
-              <FileStreamMark size={16} />
-              <span>Private device link</span>
-            </div>
-
-            <div className="space-y-3">
-              <h1 className="font-display text-[32px] sm:text-[42px] md:text-[44px] font-semibold leading-[1.08] text-[var(--fs-text)]">
-                Connect your devices.
-              </h1>
-              <p className="text-[15px] sm:text-base leading-relaxed text-[var(--fs-text-secondary)] max-w-[38ch]">
-                Browse photos and watch videos straight from your phone or computer — full quality, no cloud upload.
-              </p>
-            </div>
+    <div className="v6-pairing">
+      <div className="v6-pair-grid">
+        <motion.section initial={reducedMotion ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18 }} className="v6-pair-hero">
+          <div>
+            <h1>Connect your<br />devices.</h1>
+            <p className="v6-hero-desktop">Open your photos and videos on another screen.</p>
+            <p className="v6-hero-mobile">Photos and videos, on either screen.</p>
           </div>
-
-          <div className="hidden md:flex items-center justify-center pt-2">
-            <DeviceBridgeIllustration isConnected={phase === "connected"} />
+          <div className="v6-pair-schematic" aria-hidden="true">
+            <img className="v6-light-asset" src="/figma-v6/schematic-light.svg" alt="" />
+            <img className="v6-dark-asset" src="/figma-v6/schematic-dark.svg" alt="" />
+          </div>
+          <div className="v6-pair-instructions">
+            <p>01&nbsp;&nbsp; Open FileStream on the other device.</p>
+            <p>02&nbsp;&nbsp; Scan the code or enter the PIN.</p>
           </div>
         </motion.section>
-
-        {/* Right Pairing Action Column */}
-        <motion.section
-          initial={reducedMotion ? false : { opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.24, delay: 0.04 }}
-          className="rounded-[24px] bg-[var(--fs-surface)] border border-[var(--fs-border)] shadow-[var(--fs-shadow-card)] p-6 sm:p-8 flex flex-col justify-between gap-6 theme-surface-transition"
-        >
+        <motion.section initial={reducedMotion ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18 }} className="v6-pair-actions">
           {/* Error Banner */}
           {errorInfo && (
             <div
@@ -312,93 +292,33 @@ export const PairingHub: React.FC<PairingHubProps> = ({
             </div>
           ) : (
             <>
-              {/* QR Pairing */}
-              <div className="flex flex-col items-center text-center space-y-3">
-                <div className="text-sm font-medium text-[var(--fs-text)]">
-                  Scan to connect
-                </div>
-
-                <div
-                  className="p-3 rounded-[18px] bg-white border border-[var(--fs-border)] shadow-[var(--fs-shadow-sm)]"
-                  data-testid="pairing-qr-box"
-                >
+              <div className="v6-pair-scan">
+                <h2>Scan to connect</h2>
+                <p>Open your camera and scan this code.</p>
+                <div className="v6-qr-paper" data-testid="pairing-qr-box">
                   {qrDataUrl ? (
-                    <img
-                      src={qrDataUrl}
-                      alt="Scan this QR code to connect your device"
-                      className="w-[164px] h-[164px] sm:w-[176px] sm:h-[176px] block"
-                    />
+                    <img src={qrDataUrl} alt="Scan this QR code to connect your device" data-testid="pairing-qr-image" />
                   ) : (
-                    <div className="w-[164px] h-[164px] sm:w-[176px] sm:h-[176px] flex items-center justify-center bg-[#F8F7F3] rounded-[10px]">
-                      <LoadingPulse />
-                    </div>
+                    <div className="v6-qr-loading" aria-label="Generating QR code"><LoadingPulse /></div>
                   )}
                 </div>
               </div>
-
-              {/* Divider */}
-              <div className="flex items-center gap-3">
-                <div className="flex-1 h-px bg-[var(--fs-border)]" />
-                <span className="text-xs text-[var(--fs-text-secondary)]">
-                  Or use this code
-                </span>
-                <div className="flex-1 h-px bg-[var(--fs-border)]" />
-              </div>
-
-              {/* 4 Physical Keycaps + Copy + Regenerate */}
-              <div className="flex flex-col items-center gap-3.5">
-                <div
-                  className="flex items-center justify-center gap-2.5 sm:gap-3"
-                  data-testid="pairing-pin-display"
-                  aria-label={session?.pin ? `Connection code ${session.pin}` : "Generating code"}
-                >
-                  {pinChars.map((digit, i) => (
-                    <PinKeycap key={i} digit={digit} index={i} />
-                  ))}
+              <div className="v6-pair-code">
+                <p className="v6-pin-label">Or use this code</p>
+                <div className="v6-pin-display" data-testid="pairing-pin-display" aria-label={session?.pin ? `Connection code ${session.pin}` : "Generating code"}>
+                  {pinChars.map((digit, i) => <PinKeycap key={i} digit={digit} index={i} />)}
                 </div>
-
-                <div className="flex items-center justify-center gap-2 flex-wrap">
-                  {session?.pin && (
-                    <CopyCheckButton
-                      value={session.pin}
-                      label="Copy code"
-                      copiedLabel="Copied"
-                      testId="btn-copy-pin"
-                    />
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => void handleRegenerate()}
-                    disabled={!session || regenBusy}
-                    data-testid="btn-regenerate-pin"
-                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded-[10px] bg-[var(--fs-elevated)] border border-[var(--fs-border)] text-xs font-medium text-[var(--fs-text-secondary)] hover:text-[var(--fs-text)] active:translate-y-[1px] transition-all cursor-pointer disabled:opacity-45"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 ${regenBusy ? "animate-spin" : ""}`} />
-                    <span>New code</span>
-                  </button>
-                </div>
-
-                {statusText && (
-                  <div className="flex items-center gap-2 text-xs text-[var(--fs-text-secondary)] pt-0.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--fs-accent)] animate-pulse" />
-                    <span>{statusText}</span>
-                  </div>
-                )}
-              </div>
-
-              {/* Join with a PIN button */}
-              <div className="pt-2 border-t border-[var(--fs-border)]/70">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="lg"
-                  onClick={() => onSetJoinModalOpen(true)}
-                  data-testid="btn-open-join-pin"
-                  className="w-full"
-                >
-                  <KeyRound className="w-4 h-4 text-[var(--fs-accent)]" />
-                  <span>Join with a code</span>
+                {session?.pin && <CopyCheckButton value={session.pin} label="Copy PIN" copiedLabel="Copied" testId="btn-copy-pin" className="v6-copy-pin" />}
+                <Button type="button" variant="secondary" size="lg" onClick={() => onSetJoinModalOpen(true)} data-testid="btn-open-join-pin" className="v6-join-pin">
+                  <img className="v6-light-asset" src="/figma-v6/arrow-light.svg" alt="" />
+                  <img className="v6-dark-asset" src="/figma-v6/arrow-dark.svg" alt="" />
+                  <span>Join with a PIN</span>
                 </Button>
+                <button type="button" onClick={() => void handleRegenerate().catch(() => {})} disabled={!session || regenBusy} data-testid="btn-regenerate-pin" className="v6-new-pin">New PIN</button>
+                <div className="v6-pair-status">
+                  <span role="status">{statusText ?? "Waiting for another device…"}</span>
+                  <button type="button" onClick={() => openSettings(true)} data-testid="btn-open-settings">Settings</button>
+                </div>
               </div>
             </>
           )}

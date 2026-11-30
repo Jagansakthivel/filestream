@@ -23,7 +23,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   const announcement = useUIStore((s) => s.announcement);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--fs-bg)] text-[var(--fs-text)] theme-surface-transition">
+    <div className={`min-h-screen flex flex-col bg-[var(--fs-bg)] text-[var(--fs-text)] theme-surface-transition ${isConnected ? "" : "v6-pairing-shell"}`}>
       {/* Screen-reader live region */}
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {announcement}
@@ -32,13 +32,13 @@ export const AppShell: React.FC<AppShellProps> = ({
       {/* Compact Top Header (hidden on desktop when Library sidebar is active) */}
       <header
         className={`sticky top-0 z-30 h-14 px-4 sm:px-6 flex items-center justify-between gap-3 bg-[var(--fs-bg)]/90 backdrop-blur-md border-b border-[var(--fs-border)]/70 ${
-          isConnected ? "md:hidden" : ""
+          isConnected ? "md:hidden" : "v6-pairing-header"
         }`}
       >
         <div className="flex items-center gap-2.5 min-w-0">
-          <FileStreamMark size={22} />
+          {isConnected ? <FileStreamMark size={22} /> : <><img className="v6-light-asset" src="/figma-v6/logo-light.svg" alt="" /><img className="v6-dark-asset" src="/figma-v6/logo-dark.svg" alt="" /></>}
           <span className="font-display text-[15px] font-semibold tracking-tight text-[var(--fs-text)]">
-            FileStream
+            {isConnected ? "FileStream" : "filestream"}
           </span>
           {isConnected && (
             <span
@@ -52,7 +52,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <ThemeSwitch />
+          <ThemeSwitch figmaV6={!isConnected} />
 
           {isConnected && (
             <Tooltip label="Disconnect">
@@ -68,7 +68,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             </Tooltip>
           )}
 
-          <Tooltip label="Settings">
+          {isConnected && <Tooltip label="Settings">
             <button
               type="button"
               onClick={onOpenSettings}
@@ -78,19 +78,13 @@ export const AppShell: React.FC<AppShellProps> = ({
             >
               <Settings className="w-4 h-4" />
             </button>
-          </Tooltip>
+          </Tooltip>}
         </div>
       </header>
 
       {/* Main Content */}
       <main className="flex-1 flex flex-col min-w-0">{children}</main>
 
-      {/* Discreet Footer Credit on Pairing / Mobile */}
-      {!isConnected && (
-        <footer className="py-3 px-6 flex items-center justify-center text-[11px] text-[var(--fs-text-secondary)]">
-          <span>Built by Jagan Sakthivel</span>
-        </footer>
-      )}
     </div>
   );
 };
