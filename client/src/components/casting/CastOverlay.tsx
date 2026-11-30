@@ -11,7 +11,7 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useCasting } from "../../hooks/useCasting.js";
 import { useReducedMotion } from "../../hooks/useReducedMotion.js";
 import { formatDuration } from "../../utils/format.js";
@@ -39,11 +39,11 @@ export const CastOverlay: React.FC = () => {
 
   const isControllerActive =
     snapshot.role === "controller" &&
-    snapshot.state !== "idle" &&
-    snapshot.state !== "ended";
+    !["idle", "ended", "declined", "error"].includes(snapshot.state);
 
   const isReceiverAutoplayBlocked =
-    snapshot.role === "receiver" && snapshot.autoplayBlocked;
+    snapshot.role === "receiver" && snapshot.autoplayBlocked &&
+    !["idle", "ended", "declined", "error"].includes(snapshot.state);
 
   const isPreparing =
     snapshot.state === "requesting" ||
@@ -59,9 +59,12 @@ export const CastOverlay: React.FC = () => {
   const isMuted = remoteState?.muted ?? false;
   const volume = remoteState?.volume ?? 1;
   const [seekDraft, setSeekDraft] = useState<number | null>(null);
+  const isVideo = snapshot.media?.mimeType.startsWith("video/") ?? false;
+  const canControl = ["active", "paused", "buffering", "ready"].includes(snapshot.state);
+  useEffect(() => setSeekDraft(null), [snapshot.castSessionId]);
   const commitRemoteSeek = (value: number) => {
     setSeekDraft(null);
-    void remoteSeek(Math.max(0, Math.min(dur, value)));
+    if (canControl && dur > 0) void remoteSeek(Math.max(0, Math.min(dur, value)));
   };
 
   return (
@@ -73,7 +76,7 @@ export const CastOverlay: React.FC = () => {
             initial={reducedMotion ? false : { opacity: 0, y: -12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={reducedMotion ? undefined : { opacity: 0, y: -12 }}
-            className="fixed top-16 right-4 left-4 sm:left-auto sm:w-[380px] z-50 p-4 rounded-[16px] bg-[var(--fs-surface)] border border-[var(--fs-border)] shadow-[var(--fs-shadow-popover)]"
+            className="fixed top-16 right-4 left-4 sm:left-auto sm:w-[380px] z-[70] p-4 rounded-[16px] bg-[var(--fs-surface)] border border-[var(--fs-border)] shadow-[var(--fs-shadow-popover)]"
             role="alertdialog"
             aria-label="Incoming cast request"
             data-testid="incoming-cast-banner"
@@ -94,7 +97,7 @@ export const CastOverlay: React.FC = () => {
                     type="button"
                     variant="primary"
                     size="sm"
-                    onClick={() => void acceptIncoming(incoming.castSessionId)}
+                    onClick={() => void acceptIncoming(incoming.castSessionId).catch(() => {})}
                     data-testid="btn-accept-cast"
                   >
                     Accept
@@ -122,7 +125,7 @@ export const CastOverlay: React.FC = () => {
             initial={reducedMotion ? false : { opacity: 0, scale: 0.96 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={reducedMotion ? undefined : { opacity: 0, scale: 0.96 }}
-            className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-3 rounded-[12px] bg-[#171717] border border-[#FF5A1F] shadow-[0_12px_36px_rgba(0,0,0,0.75)] flex items-center gap-3"
+            className="fixed top-20 left-1/2 -translate-x-1/2 z-[70] px-4 py-3 rounded-[12px] bg-[#171717] border border-[#FF5A1F] shadow-[0_12px_36px_rgba(0,0,0,0.75)] flex items-center gap-3"
             data-testid="cast-autoplay-prompt"
           >
             <span className="text-xs text-[#EDEDED]">
@@ -132,7 +135,7 @@ export const CastOverlay: React.FC = () => {
               type="button"
               variant="primary"
               size="sm"
-              onClick={() => void completeAutoplayGesture()}
+              onClick={() => void completeAutoplayGesture().catch(() => {})}
               data-testid="btn-complete-autoplay"
             >
               <Play className="w-3.5 h-3.5 fill-current" />
@@ -149,7 +152,7 @@ export const CastOverlay: React.FC = () => {
             initial={reducedMotion ? false : { opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             exit={reducedMotion ? undefined : { opacity: 0, y: 16 }}
-            className="fixed bottom-16 md:bottom-4 right-4 left-4 sm:left-auto sm:w-[390px] z-40 p-3.5 rounded-[16px] bg-[var(--fs-surface)]/95 backdrop-blur-md border border-[var(--fs-border)] shadow-[var(--fs-shadow-popover)]"
+            className="fixed bottom-16 md:bottom-4 right-4 left-4 sm:left-auto sm:w-[390px] z-[60] p-3.5 rounded-[16px] bg-[var(--fs-surface)]/95 backdrop-blur-md border border-[var(--fs-border)] shadow-[var(--fs-shadow-popover)]"
             data-testid="cast-controller-hud"
           >
             <div className="flex items-center justify-between gap-2 mb-2.5">
@@ -168,7 +171,7 @@ export const CastOverlay: React.FC = () => {
                       ? "Tap play on the other device"
                       : snapshot.state === "buffering"
                       ? "Buffering..."
-                      : "Playing on connected device"}
+                      : snapshot.state === "recovering" ? "Reconnecting…" : snapshot.state === "ending" ? "Stopping…" : !isVideo ? "Photo on connected device" : isPlaying ? "Playing on connected device" : "Paused on connected device"}
                   </div>
                 </div>
               </div>
@@ -198,13 +201,14 @@ export const CastOverlay: React.FC = () => {
               )}
             </div>
 
-            {!isPreparing && (
+            {!isPreparing && isVideo && canControl && (
               <div className="space-y-2 pt-2 border-t border-[var(--fs-border)]">
                 <input type="range" min={0} max={dur || 1} step={0.1} disabled={dur <= 0} value={Math.min(dur, seekDraft ?? pos)} aria-label="Remote seek timeline" data-testid="remote-timeline" className="w-full h-8 accent-[var(--fs-accent)]" onChange={e => setSeekDraft(Number(e.currentTarget.value))} onPointerUp={e => commitRemoteSeek(Number(e.currentTarget.value))} onPointerCancel={() => setSeekDraft(null)} onKeyUp={e => { if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"].includes(e.key)) commitRemoteSeek(Number(e.currentTarget.value)); }} />
                 <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
+                    disabled={dur <= 0}
                     onClick={() => void remoteSeek(Math.max(0, pos - 10))}
                     aria-label="Remote skip back 10s"
                     className="w-11 h-11 rounded-[8px] flex items-center justify-center text-[var(--fs-text-secondary)] hover:text-[var(--fs-text)] hover:bg-[var(--fs-elevated)] cursor-pointer"
@@ -226,7 +230,8 @@ export const CastOverlay: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={() => void remoteSeek(dur > 0 ? Math.min(dur, pos + 10) : pos + 10)}
+                    disabled={dur <= 0}
+                    onClick={() => void remoteSeek(Math.min(dur, pos + 10))}
                     aria-label="Remote skip forward 10s"
                     className="w-11 h-11 rounded-[8px] flex items-center justify-center text-[var(--fs-text-secondary)] hover:text-[var(--fs-text)] hover:bg-[var(--fs-elevated)] cursor-pointer"
                   >
@@ -270,7 +275,7 @@ export const CastOverlay: React.FC = () => {
             animate={{ opacity: 1, y: 0 }}
             exit={reducedMotion ? undefined : { opacity: 0, y: 12 }}
             role="alert"
-            className="fixed bottom-4 left-4 z-50 max-w-sm p-3 rounded-[10px] bg-[#241616] border border-[#7F1D1D] flex items-center gap-2.5 text-xs text-[#FCA5A5] shadow-lg"
+            className="fixed top-20 left-4 right-4 z-[75] max-w-sm p-3 rounded-[10px] bg-[#241616] border border-[#7F1D1D] flex items-center gap-2.5 text-xs text-[#FCA5A5] shadow-lg"
           >
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span className="flex-1">{castError}</span>

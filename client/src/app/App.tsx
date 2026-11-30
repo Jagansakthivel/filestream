@@ -49,7 +49,7 @@ const FileStreamWorkspace: React.FC = () => {
   const isControlOpen = snapshot.controlChannelState === "open";
   const library = useMediaLibrary(isControlOpen);
   const { castMedia, snapshot: castSnapshot, stopCasting, cancelCast } = useCasting();
-  const castMode = getTheaterCastMode(castSnapshot, isConnected);
+  const castMode = getTheaterCastMode(castSnapshot, isConnected && isControlOpen);
   const stopTheaterCast = () => {
     const current = engine.casting.getSnapshot();
     if (current.role === "controller" && ["requesting", "awaiting-approval", "preparing", "committing"].includes(current.state)) {
@@ -75,11 +75,12 @@ const FileStreamWorkspace: React.FC = () => {
     return engine.remoteLibrary.getItem(theaterMediaId);
   }, [engine, theaterMediaId, theaterSource, library.localItems, library.remoteItems]);
 
-  const handleCastFromTheater = (item: MediaItem, currentTimeSec: number) => {
-    if (getTheaterCastMode(engine.casting.getSnapshot(), isConnected) !== "available") return;
+  const handleCastFromTheater = (item: MediaItem, currentTimeSec: number, playing: boolean, rate: number) => {
+    if (getTheaterCastMode(engine.casting.getSnapshot(), isConnected && isControlOpen) !== "available") return;
     void castMedia(item.id, {
       startPositionSec: currentTimeSec,
-      intent: "play",
+      playbackRate: rate,
+      intent: item.mimeType.startsWith("image/") ? "view" : playing ? "play" : "pause",
     }).catch(() => { /* Cast manager surfaces handoff errors. */ });
   };
 

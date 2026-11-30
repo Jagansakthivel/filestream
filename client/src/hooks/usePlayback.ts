@@ -28,6 +28,7 @@ export interface PlayerUIState {
   imageUrl: string | null;
   error: string | null;
   autoplayBlocked: boolean;
+  isPlaying: boolean;
 }
 
 const INITIAL_PLAYER_STATE: PlayerUIState = {
@@ -41,6 +42,7 @@ const INITIAL_PLAYER_STATE: PlayerUIState = {
   imageUrl: null,
   error: null,
   autoplayBlocked: false,
+  isPlaying: false,
 };
 
 const MAX_BLOB_FALLBACK_BYTES = 64 * 1024 * 1024;
@@ -101,12 +103,7 @@ export function usePlayback(item: MediaItem | null) {
         else if (video.seeking) nextStatus = "seeking";
         else if (!video.paused && video.readyState >= 3) nextStatus = "playing";
         else if (!video.paused && video.readyState < 3) nextStatus = "buffering";
-        else if (
-          video.paused &&
-          prev.status !== "loading" &&
-          prev.status !== "buffering" &&
-          prev.status !== "idle"
-        ) {
+        else if (video.paused && video.readyState >= 2) {
           nextStatus = "paused";
         }
 
@@ -119,12 +116,14 @@ export function usePlayback(item: MediaItem | null) {
           muted: video.muted,
           playbackRate: video.playbackRate,
           bufferedRanges,
+          isPlaying: !video.paused && !video.ended,
         };
       });
     };
 
     const events = [
       "loadedmetadata",
+      "emptied",
       "loadeddata",
       "canplay",
       "durationchange",
@@ -143,6 +142,7 @@ export function usePlayback(item: MediaItem | null) {
     for (const ev of events) {
       video.addEventListener(ev, syncFromVideo);
     }
+    syncFromVideo();
     return () => {
       for (const ev of events) {
         video.removeEventListener(ev, syncFromVideo);
@@ -334,11 +334,15 @@ export function usePlayback(item: MediaItem | null) {
     const video = videoRef.current;
     if (!video) return;
     if (video.paused || video.ended) {
+      try {
       const res = await engine.playback.playActive();
       if (res.autoplayBlocked) {
         setState((prev) => ({ ...prev, autoplayBlocked: true, status: "paused" }));
       } else {
         setState((prev) => ({ ...prev, autoplayBlocked: false }));
+      }
+      } catch (error) {
+        setState(prev => ({ ...prev, status: "error", isPlaying: false, error: error instanceof Error ? error.message : "Unable to start playback." }));
       }
     } else {
       engine.playback.pauseActive();
@@ -353,11 +357,12 @@ export function usePlayback(item: MediaItem | null) {
   const commitSeek = useCallback(
     (positionSec: number) => {
       scrubOverrideRef.current = null;
-      const clamped = Math.max(0, positionSec);
+      if (!Number.isFinite(positionSec) || state.duration <= 0) return;
+      const clamped = Math.max(0, Math.min(state.duration, positionSec));
       engine.playback.seekActive(clamped);
       setState((prev) => ({ ...prev, currentTime: clamped }));
     },
-    [engine]
+    [engine, state.duration]
   );
 
   const skipBy = useCallback(
@@ -368,7 +373,8 @@ export function usePlayback(item: MediaItem | null) {
         video && Number.isFinite(video.duration) && video.duration > 0
           ? video.duration
           : state.duration;
-      const target = Math.max(0, Math.min(dur || Infinity, cur + deltaSec));
+      if (!Number.isFinite(dur) || dur <= 0) return;
+      const target = Math.max(0, Math.min(dur, cur + deltaSec));
       engine.playback.seekActive(target);
     },
     [engine, state.currentTime, state.duration]
@@ -385,8 +391,13 @@ export function usePlayback(item: MediaItem | null) {
 
   const toggleMute = useCallback(() => {
     const video = videoRef.current;
-    const nextMuted = video ? !video.muted : !state.muted;
-    engine.playback.setMuted(nextMuted);
+    if (!video) return;
+    if (video.volume === 0) {
+      engine.playback.setVolume(0.5);
+      engine.playback.setMuted(false);
+      return;
+    }
+    engine.playback.setMuted(!video.muted);
   }, [engine, state.muted]);
 
   const setPlaybackRate = useCallback(
@@ -399,7 +410,7 @@ export function usePlayback(item: MediaItem | null) {
   const retry = useCallback(() => {
     if (!item) return;
     triedBlobFallbackRef.current = false;
-    setState((prev) => ({ ...prev, status: "loading", error: null }));
+    setState((prev) => ({ ...prev, status: "loading", error: null, autoplayBlocked: false, isPlaying: false, bufferedRanges: [], imageUrl: null }));
     void engine.playback
       .openMedia(item, engine.controlChannel, true)
       .then((res) => {

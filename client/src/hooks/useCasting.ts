@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useEngine } from "../app/providers/EngineProvider.js";
 import type {
   CastSessionSnapshot,
@@ -18,6 +18,7 @@ export function useCasting() {
     () => engine.casting.getSnapshot().remotePlayback
   );
   const [castError, setCastError] = useState<string | null>(null);
+  const lastErrorRef = useRef<string | null>(null);
 
   useEffect(() => {
     setSnapshot(engine.casting.getSnapshot());
@@ -26,7 +27,8 @@ export function useCasting() {
         setSnapshot(snap);
         setIncoming(snap.pendingIncoming);
         setRemoteState(snap.remotePlayback);
-        if (snap.lastError) setCastError(snap.lastError);
+        if (snap.lastError && snap.lastError !== lastErrorRef.current) setCastError(snap.lastError);
+        lastErrorRef.current = snap.lastError;
       }),
       engine.casting.on("incomingRequest", (req) => {
         setIncoming(req);
@@ -51,7 +53,7 @@ export function useCasting() {
     clearCastError: () => setCastError(null),
     castMedia: (
       mediaId: string,
-      opts?: { startPositionSec?: number; playbackRate?: number; intent?: "play" | "pause" }
+      opts?: { startPositionSec?: number; playbackRate?: number; intent?: "play" | "pause" | "view" }
     ) => engine.casting.castMedia(mediaId, opts),
     acceptIncoming: (castSessionId: string) =>
       engine.casting.acceptIncomingCast(castSessionId),
