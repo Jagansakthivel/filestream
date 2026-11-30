@@ -110,6 +110,14 @@ npx wrangler deploy
 
 ---
 
+## Known limitations
+
+- Pairing and peer connectivity can vary with browser, firewall and network configuration.
+- Progressive video playback, buffering and remote seeking are still being refined; compatibility depends on the media container and codecs supported by the receiving browser.
+- Cross-device casting should be validated on the intended physical devices before relying on it.
+
+See [architecture](docs/ARCHITECTURE.md) and [protocol](docs/PROTOCOL.md) for implementation details.
+
 ## Author
 
 Built by **Jagan Sakthivel** ([@Jagansakthivel](https://github.com/Jagansakthivel))
