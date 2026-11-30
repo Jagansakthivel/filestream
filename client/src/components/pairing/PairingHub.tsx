@@ -8,6 +8,7 @@ import {
 import { AnimatePresence, motion } from "motion/react";
 import QRCode from "qrcode";
 import React, { useEffect, useRef, useState } from "react";
+import { PairingDeviceArtwork } from "./PairingDeviceArtwork.js";
 import { useUIStore } from "../../stores/useUIStore.js";
 import type { RoomSessionInfo } from "../../core/connection/ConnectionState.js";
 import type {
@@ -84,8 +85,8 @@ export const PairingHub: React.FC<PairingHubProps> = ({
     url.searchParams.set("qr", session.qrToken);
 
     QRCode.toDataURL(url.toString(), {
-      width: 200,
-      margin: 1,
+      width: 400,
+      margin: 4,
       errorCorrectionLevel: "M",
       color: {
         dark: "#111211",
@@ -224,8 +225,7 @@ export const PairingHub: React.FC<PairingHubProps> = ({
             <p className="v6-hero-mobile">Photos and videos, on either screen.</p>
           </div>
           <div className="v6-pair-schematic" aria-hidden="true">
-            <img className="v6-light-asset" src="/figma-v6/schematic-light.svg" alt="" />
-            <img className="v6-dark-asset" src="/figma-v6/schematic-dark.svg" alt="" />
+            <PairingDeviceArtwork />
           </div>
           <div className="v6-pair-instructions">
             <p>01&nbsp;&nbsp; Open FileStream on the other device.</p>
