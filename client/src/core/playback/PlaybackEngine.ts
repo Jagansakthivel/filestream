@@ -90,15 +90,16 @@ export class PlaybackEngine {
           typeof window.MediaSource === "function");
 
       if (canMse) {
-        this.videoPlayback.cancelPending();
         this.activeKind = "video-progressive";
+        this.videoPlayback.cancelPending();
+        this.videoPlayback.revokeCurrent();
         await this.progressivePlayback.start(item);
         return { kind: "video-progressive", mediaId: item.id };
       }
 
       if (item.size <= this.maxBlobBytes) {
-        this.progressivePlayback.cancel();
         this.activeKind = "video-blob";
+        this.progressivePlayback.cancel();
         const snapshot = await this.videoPlayback.load(item);
         return { kind: "video-blob", snapshot };
       }

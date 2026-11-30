@@ -59,7 +59,7 @@ function readBufferedRanges(video: HTMLVideoElement | null): BufferedRange[] {
   return ranges;
 }
 
-export function usePlayback(item: MediaItem | null) {
+export function usePlayback(item: MediaItem | null, receiverSessionId: string | null = null) {
   const engine = useEngine();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
@@ -72,10 +72,11 @@ export function usePlayback(item: MediaItem | null) {
       videoRef.current = el;
       setVideoEl(el);
       if (el) {
-        engine.playback.bindVideoElement(el);
+        if (receiverSessionId) engine.casting.bindReceiverVideo(receiverSessionId, el);
+        else engine.playback.bindVideoElement(el);
       }
     },
-    [engine]
+    [engine, receiverSessionId]
   );
 
   // Sync HTMLMediaElement events
@@ -157,11 +158,12 @@ export function usePlayback(item: MediaItem | null) {
     const unsubProg = engine.playback.progressivePlayback.on(
       "stateChange",
       (snap) => {
-        if (snap.mediaId && snap.mediaId !== item.id) return;
+        if (engine.playback.activeMode !== "video-progressive" || snap.mediaId !== item.id) return;
 
         if (snap.state === "unsupported" || snap.state === "error") {
           // Attempt bounded Blob fallback once if progressive MSE failed/unsupported
           if (
+            !receiverSessionId && engine.casting.getSnapshot().role !== "receiver" &&
             !triedBlobFallbackRef.current &&
             item.size > 0 &&
             item.size <= MAX_BLOB_FALLBACK_BYTES
@@ -243,7 +245,7 @@ export function usePlayback(item: MediaItem | null) {
     );
 
     const unsubBlob = engine.playback.videoPlayback.on("stateChange", (snap) => {
-      if (snap.mediaId && snap.mediaId !== item.id) return;
+      if (engine.playback.activeMode !== "video-blob" || snap.mediaId !== item.id) return;
       setState((prev) => ({
         ...prev,
         status:
@@ -270,10 +272,28 @@ export function usePlayback(item: MediaItem | null) {
       unsubProg();
       unsubBlob();
     };
-  }, [engine, item]);
+  }, [engine, item, receiverSessionId]);
+
+  // The cast manager owns incoming playback; the theater only observes it.
+  useEffect(() => {
+    if (!receiverSessionId || !item) return;
+    const sync = () => {
+      const cast = engine.casting.getSnapshot();
+      if (cast.castSessionId !== receiverSessionId) return;
+      const imageUrl = isImageMime(item.mimeType) ? engine.playback.imageViewer.activeObjectUrl : null;
+      const video = videoRef.current;
+      setState(prev => ({ ...prev, autoplayBlocked: cast.autoplayBlocked && !!video?.paused,
+        imageUrl: imageUrl ?? prev.imageUrl,
+        status: imageUrl ? "ready" : prev.status === "idle" ? "loading" : prev.status }));
+    };
+    const off = engine.casting.on("stateChange", sync);
+    sync();
+    return off;
+  }, [engine, item, receiverSessionId]);
 
   // Open media when item & element are ready
   useEffect(() => {
+    if (receiverSessionId) return;
     if (!item) {
       engine.playback.stopActive();
       setState(INITIAL_PLAYER_STATE);
@@ -326,9 +346,12 @@ export function usePlayback(item: MediaItem | null) {
 
     return () => {
       cancelled = true;
-      engine.playback.stopActive();
+      const cast = engine.casting.getSnapshot();
+      if (cast.role !== "receiver" || ["idle", "ended", "declined", "error"].includes(cast.state)) {
+        if (engine.playback.currentMediaId === item.id) engine.playback.stopActive();
+      }
     };
-  }, [engine, item, videoEl]);
+  }, [engine, item, videoEl, receiverSessionId]);
 
   const togglePlay = useCallback(async () => {
     const video = videoRef.current;

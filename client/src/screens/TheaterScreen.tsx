@@ -12,6 +12,7 @@ import { LoadingPulse } from "../components/ui/UiverseControls.js";
 interface TheaterScreenProps {
   item: MediaItem;
   sourceLabel: string;
+  receiverSessionId?: string | null;
   castMode: "available" | "receiving" | "sending" | "unavailable";
   onStopCast: () => void;
   onClose: () => void;
@@ -19,7 +20,7 @@ interface TheaterScreenProps {
 }
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 
-export const TheaterScreen: React.FC<TheaterScreenProps> = ({item, sourceLabel, castMode, onStopCast, onClose, onCast}) => {
+export const TheaterScreen: React.FC<TheaterScreenProps> = ({item, sourceLabel, receiverSessionId, castMode, onStopCast, onClose, onCast}) => {
   const reduced = useReducedMotion();
   const root = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -30,7 +31,7 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({item, sourceLabel, 
   const [fullscreen, setFullscreen] = useState(false);
   const [notice, setNotice] = useState("");
   const [feedback, setFeedback] = useState("");
-  const {videoRef, bindVideoRef, state, togglePlay, commitSeek, skipBy, setVolume, toggleMute, setPlaybackRate, retry} = usePlayback(item);
+  const {videoRef, bindVideoRef, state, togglePlay, commitSeek, skipBy, setVolume, toggleMute, setPlaybackRate, retry} = usePlayback(item, receiverSessionId);
   const image = isImageMime(item.mimeType);
   const ready = !state.error && !["idle", "loading"].includes(state.status);
   const canSeek = ready && Number.isFinite(state.duration) && state.duration > 0;
@@ -122,7 +123,7 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({item, sourceLabel, 
         {image ? state.imageUrl && !state.error && <img src={state.imageUrl} alt={item.filename} data-testid="theater-image"/> : <video ref={bindVideoRef} playsInline preload="metadata" data-testid="theater-video"/>}
         {!state.error && !state.autoplayBlocked && (["idle","loading","buffering","seeking"].includes(state.status) || image && !state.imageUrl) && <div className="studio-player-stage-status" role="status" data-testid="theater-buffering"><LoadingPulse/><span>{state.status === "seeking" ? "Seeking…" : state.status === "buffering" ? "Buffering…" : image ? "Loading photo…" : "Loading video…"}</span></div>}
         {!image && state.autoplayBlocked && !state.error && <div className="studio-player-stage-overlay"><button type="button" className="studio-player-play" aria-label="Tap to play" onClick={() => void togglePlay()}><Play fill="currentColor" size={24}/></button><span>Tap to play</span></div>}
-        {state.error && <div className="studio-player-stage-overlay" data-testid="theater-error" role="alert"><AlertCircle size={28}/><strong>{image ? "Unable to open photo" : "Unable to play video"}</strong><p>{state.error}</p><Button variant="primary" onClick={retry}>Try again</Button></div>}
+        {state.error && <div className="studio-player-stage-overlay" data-testid="theater-error" role="alert"><AlertCircle size={28}/><strong>{image ? "Unable to open photo" : "Unable to play video"}</strong><p>{state.error}</p><Button variant="primary" onClick={receiverSessionId ? onStopCast : retry}>{receiverSessionId ? "Stop cast" : "Try again"}</Button></div>}
         {feedback && <span className="studio-player-feedback" aria-live="polite">{feedback}</span>}
       </div>
       {notice && <div className="studio-player-notice" role="status">{notice}<button onClick={() => setNotice("")}>Dismiss</button></div>}

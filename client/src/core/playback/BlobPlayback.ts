@@ -66,22 +66,26 @@ export class BlobPlayback extends TypedEventEmitter<BlobPlaybackEvents> {
 
     this.videoEl = videoEl;
     videoEl.addEventListener("play", () => {
+      if (!this.currentUrl || videoEl.getAttribute("src") !== this.currentUrl) return;
       this.status = "playing";
       this.emit("stateChange", this.getSnapshot());
     }, opts);
     videoEl.addEventListener("pause", () => {
+      if (!this.currentUrl || videoEl.getAttribute("src") !== this.currentUrl) return;
       if (this.status !== "ended") {
         this.status = "paused";
         this.emit("stateChange", this.getSnapshot());
       }
     }, opts);
     videoEl.addEventListener("ended", () => {
+      if (!this.currentUrl || videoEl.getAttribute("src") !== this.currentUrl) return;
       this.status = "ended";
       this.emit("stateChange", this.getSnapshot());
     }, opts);
     videoEl.addEventListener("error", () => {
+      if (!this.currentUrl || videoEl.getAttribute("src") !== this.currentUrl) return;
       this.status = "error";
-      this.lastError = "Video element playback error";
+      this.lastError = videoEl.error?.message || `Video playback error (code ${videoEl.error?.code ?? "unknown"})`;
       this.emit("stateChange", this.getSnapshot());
     }, opts);
   }
@@ -170,7 +174,7 @@ export class BlobPlayback extends TypedEventEmitter<BlobPlaybackEvents> {
   }
 
   revokeCurrent(): void {
-    if (this.videoEl) {
+    if (this.videoEl && this.currentUrl && this.videoEl.getAttribute("src") === this.currentUrl) {
       this.videoEl.removeAttribute("src");
       this.videoEl.load();
     }

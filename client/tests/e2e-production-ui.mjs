@@ -210,6 +210,10 @@ async function runBrowserSuite(browserType, browserName, captureScreenshots) {
       });
     }
 
+    await host.waitForFunction(() => {
+      const v = document.querySelector('[data-testid="theater-video"]');
+      return v && v.readyState >= 2 && !v.error;
+    }, { timeout: 20000 });
     await host.click('[data-testid="btn-theater-cast"]');
     await guest.waitForSelector('[data-testid="incoming-cast-banner"]', {
       timeout: 10000,
@@ -218,6 +222,15 @@ async function runBrowserSuite(browserType, browserName, captureScreenshots) {
     await host.waitForSelector('[data-testid="cast-controller-hud"]', {
       timeout: 15000,
     });
+    await guest.waitForSelector('[data-testid="theater-video"]', { timeout: 15000 });
+    await guest.waitForFunction(() => {
+      const v = document.querySelector('[data-testid="theater-video"]');
+      const cast = window.__FILESTREAM_ENGINE__?.casting.getSnapshot();
+      return v && v.readyState >= 2 && !v.error &&
+        cast?.role === "receiver" && ["active", "paused"].includes(cast.state);
+    }, { timeout: 25000 });
+    await guest.click('[data-testid="btn-theater-stop-cast"]');
+    await guest.waitForSelector('[data-testid="theater-video"]', { state: "detached", timeout: 10000 });
     await host.click('[data-testid="btn-exit-theater"]');
     await host.click('[data-testid="filter-all"]');
 
