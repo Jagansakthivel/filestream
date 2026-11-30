@@ -108,6 +108,7 @@ export interface PlannedRange {
  */
 export class SeekRangePlanner {
   private cursor = 0;
+  private replayEvictedBytes = false;
   private readonly downloaded = new IntervalSet();
   private totalTransportBytesCount = 0;
   private cancelledBytesCount = 0;
@@ -223,15 +224,11 @@ export class SeekRangePlanner {
       offset + (requestedLength ?? this.streamingChunkBytes)
     );
     if (allowRefetch) {
+      // A demuxer reset discards previously consumed payload; global accounting
+      // must not prevent those bytes from being fetched in the new seek generation.
+      this.replayEvictedBytes = true;
       this.cursor = targetEnd;
-      if (this.downloaded.contains(offset, targetEnd)) {
-        // Intentional backward re-fetch of evicted range: return exact range without clearing global IntervalSet
-        return {
-          offset,
-          length: targetEnd - offset,
-          isLast: this.cursor >= this.fileSize,
-        };
-      }
+      return { offset, length: targetEnd - offset, isLast: this.cursor >= this.fileSize };
     }
     const missing = this.downloaded.subtractFrom(offset, targetEnd);
     if (missing.length === 0) {
@@ -254,7 +251,9 @@ export class SeekRangePlanner {
         this.fileSize,
         this.cursor + this.streamingChunkBytes
       );
-      const missing = this.downloaded.subtractFrom(this.cursor, targetEnd);
+      const missing = this.replayEvictedBytes
+        ? [{ start: this.cursor, end: targetEnd }]
+        : this.downloaded.subtractFrom(this.cursor, targetEnd);
       if (missing.length > 0) {
         const first = missing[0]!;
         this.cursor = first.end;

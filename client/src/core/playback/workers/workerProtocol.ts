@@ -83,6 +83,7 @@ export type WorkerOutMessage =
   | {
       type: "media-segment";
       generation: number;
+      seekGeneration: number;
       trackId: number;
       buffer: ArrayBuffer;
       nextSample: number;

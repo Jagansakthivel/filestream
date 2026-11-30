@@ -55,7 +55,9 @@ export class SourceBufferQueue extends TypedEventEmitter<SourceBufferQueueEvents
     return new Promise<void>((resolve, reject) => {
       const op: QueueOp = { kind: "remove", start, end, resolve, reject };
       if (prioritize) {
-        this.queue.unshift(op);
+        // Never insert before the currently executing operation; updateend
+        // must resolve that exact operation, not an unrelated eviction.
+        this.queue.splice(this.processing ? 1 : 0, 0, op);
       } else {
         this.queue.push(op);
       }
