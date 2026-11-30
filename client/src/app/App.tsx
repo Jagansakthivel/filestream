@@ -3,6 +3,7 @@ import { AnimatePresence } from "motion/react";
 import React, { Suspense, useMemo } from "react";
 import { AppShell } from "../components/layout/AppShell.js";
 import { CastOverlay } from "../components/casting/CastOverlay.js";
+import { getTheaterCastMode } from "../core/casting/CastState.js";
 import { useCasting } from "../hooks/useCasting.js";
 import { useConnectionState } from "../hooks/useConnectionState.js";
 import { useMediaLibrary } from "../hooks/useMediaLibrary.js";
@@ -47,7 +48,17 @@ const FileStreamWorkspace: React.FC = () => {
 
   const isControlOpen = snapshot.controlChannelState === "open";
   const library = useMediaLibrary(isControlOpen);
-  const { castMedia } = useCasting();
+  const { castMedia, snapshot: castSnapshot, stopCasting, cancelCast } = useCasting();
+  const castMode = getTheaterCastMode(castSnapshot, isConnected);
+  const stopTheaterCast = () => {
+    const current = engine.casting.getSnapshot();
+    if (current.role === "controller" && ["requesting", "awaiting-approval", "preparing", "committing"].includes(current.state)) {
+      cancelCast();
+    } else {
+      stopCasting();
+    }
+    if (current.role === "receiver") closeTheater();
+  };
 
   const settingsOpen = useUIStore((s) => s.settingsOpen);
   const setSettingsOpen = useUIStore((s) => s.setSettingsOpen);
@@ -65,10 +76,11 @@ const FileStreamWorkspace: React.FC = () => {
   }, [engine, theaterMediaId, theaterSource, library.localItems, library.remoteItems]);
 
   const handleCastFromTheater = (item: MediaItem, currentTimeSec: number) => {
+    if (getTheaterCastMode(engine.casting.getSnapshot(), isConnected) !== "available") return;
     void castMedia(item.id, {
       startPositionSec: currentTimeSec,
       intent: "play",
-    });
+    }).catch(() => { /* Cast manager surfaces handoff errors. */ });
   };
 
   return (
@@ -128,8 +140,12 @@ const FileStreamWorkspace: React.FC = () => {
               key={theaterItem.id}
               item={theaterItem}
               sourceLabel={theaterSource === "local" ? deviceName : "Connected Device"}
-              isConnected={isConnected}
-              onClose={closeTheater}
+              castMode={castMode}
+              onStopCast={stopTheaterCast}
+              onClose={() => {
+                if (castMode === "receiving") stopTheaterCast();
+                else closeTheater();
+              }}
               onCast={handleCastFromTheater}
             />
           </Suspense>

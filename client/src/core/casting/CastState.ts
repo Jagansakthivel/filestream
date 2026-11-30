@@ -67,3 +67,16 @@ export interface CastSessionSnapshot {
   remotePlayback: RemotePlaybackSnapshot | null;
   lastError: string | null;
 }
+
+/** Only idle/terminal sessions may expose a new cast action in the theater. */
+export function getTheaterCastMode(
+  snapshot: Pick<CastSessionSnapshot, "role" | "state" | "pendingIncoming">,
+  isConnected: boolean
+): "available" | "receiving" | "sending" | "unavailable" {
+  if (!isConnected) return "unavailable";
+  const active = !["idle", "ended", "declined", "error"].includes(snapshot.state);
+  if (active && snapshot.role === "receiver") return "receiving";
+  if (active && snapshot.role === "controller") return "sending";
+  if (snapshot.pendingIncoming) return "unavailable";
+  return "available";
+}

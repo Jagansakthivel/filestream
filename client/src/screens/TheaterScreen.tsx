@@ -24,7 +24,8 @@ import { LoadingPulse } from "../components/ui/UiverseControls.js";
 interface TheaterScreenProps {
   item: MediaItem;
   sourceLabel: string;
-  isConnected: boolean;
+  castMode: "available" | "receiving" | "sending" | "unavailable";
+  onStopCast: () => void;
   onClose: () => void;
   onCast: (item: MediaItem, currentTimeSec: number) => void;
 }
@@ -34,7 +35,8 @@ const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 export const TheaterScreen: React.FC<TheaterScreenProps> = ({
   item,
   sourceLabel,
-  isConnected,
+  castMode,
+  onStopCast,
   onClose,
   onCast,
 }) => {
@@ -226,14 +228,14 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
                   {item.filename}
                 </h2>
                 <div className="text-xs text-[#A7AAA1] truncate">
-                  {sourceLabel}
+                  {castMode === "receiving" ? "Casting from connected device" : castMode === "sending" ? "Casting to connected device" : sourceLabel}
                 </div>
               </div>
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
               {isImage && <button type="button" onClick={() => void toggleFullscreen()} aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"} className="w-11 h-11 flex items-center justify-center rounded-[10px] border border-[#363A34]">{isFullscreen ? <Minimize size={18} /> : <Maximize size={18} />}</button>}
-              {isConnected && (
+              {castMode === "available" && (
                 <button
                   type="button"
                   onClick={() => onCast(item, state.currentTime)}
@@ -241,8 +243,14 @@ export const TheaterScreen: React.FC<TheaterScreenProps> = ({
                   className="inline-flex items-center gap-1.5 h-11 px-3.5 rounded-[10px] bg-[#191B19]/90 border border-[#363A34] text-xs font-medium text-[#F0F0E9] hover:bg-[#292D28] transition-colors cursor-pointer"
                 >
                   <Cast className="w-3.5 h-3.5 text-[#FF632A]" />
-                  <span className="hidden sm:inline">Push to device</span>
+                  <span className="hidden sm:inline">Cast to other device</span>
                   <span className="sm:hidden">Cast</span>
+                </button>
+              )}
+              {(castMode === "receiving" || castMode === "sending") && (
+                <button type="button" onClick={onStopCast} aria-label="Stop casting" data-testid="btn-theater-stop-cast" className="inline-flex items-center gap-2 h-11 px-3 rounded-[10px] border border-[#FF632A]/50 text-xs font-medium text-[#F0F0E9] hover:bg-[#292D28] cursor-pointer">
+                  <Cast className="w-4 h-4 text-[#FF632A]" />
+                  <span>Stop<span className="hidden sm:inline"> casting</span></span>
                 </button>
               )}
             </div>

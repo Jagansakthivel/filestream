@@ -4,6 +4,7 @@ import {
   type MediaItem,
 } from "@filestream/protocol/media";
 import { describe, expect, it, vi } from "vitest";
+import { getTheaterCastMode } from "../src/core/casting/CastState.js";
 import { CastManager } from "../src/core/casting/CastManager.js";
 import { CommandOrderingGuard } from "../src/core/casting/CastProtocol.js";
 import { MediaRegistry } from "../src/core/media/MediaRegistry.js";
@@ -485,5 +486,20 @@ describe("Phase 5 Casting, Handoff, Ownership & Security", () => {
     mgr.handlePeerDisconnected();
     expect(mgr.getSnapshot().state).toBe("ended");
     expect(getCounters().stopCalls).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("Theater cast action", () => {
+  it("hides new cast requests during receiver and controller sessions", () => {
+    for (const state of ["preparing", "buffering", "ready", "committing", "active", "paused", "recovering", "ending"] as const) {
+      expect(getTheaterCastMode({ role: "receiver", state, pendingIncoming: null }, true)).toBe("receiving");
+      expect(getTheaterCastMode({ role: "controller", state, pendingIncoming: null }, true)).toBe("sending");
+    }
+  });
+  it("restores the cast action only after a session ends or fails", () => {
+    for (const state of ["idle", "ended", "declined", "error"] as const) {
+      expect(getTheaterCastMode({ role: "receiver", state, pendingIncoming: null }, true)).toBe("available");
+    }
+    expect(getTheaterCastMode({ role: "none", state: "idle", pendingIncoming: null }, false)).toBe("unavailable");
   });
 });
