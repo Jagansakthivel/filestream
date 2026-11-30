@@ -1,0 +1,44 @@
+name: FileStream playback verification
+on:
+  pull_request:
+  push:
+    branches:
+      - fix/receiver-video-playback
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: node --version
+      - run: npm ci
+        working-directory: client
+      - run: npm ci
+        working-directory: server
+      - run: npm run typecheck && npm test && npm run build
+        working-directory: client
+      - run: npm run typecheck && npm test
+        working-directory: server
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: npx playwright install --with-deps chromium firefox
+        working-directory: client
+      - name: Test casting in browsers
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd server && npm run dev -- --port 8787) > /tmp/filestream-server.log 2>&1 &
+          (cd client && npm run dev) > /tmp/filestream-client.log 2>&1 &
+          trap 'cat /tmp/filestream-server.log /tmp/filestream-client.log' EXIT
+          for i in {1..60}; do
+            if curl -fsS http://localhost:8787/health >/dev/null && curl -fsS http://localhost:5182/ >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://localhost:8787/health
+          cd client
+          APP_URL=http://localhost:5182/ SCREENSHOT_DIR=/tmp/filestream-screenshots node tests/e2e-production-ui.mjs
+          APP_URL=http://localhost:5182/dev-harness.html node tests/e2e-casting.mjs
