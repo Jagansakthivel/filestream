@@ -2,14 +2,16 @@
 
 **Local media. Direct connection.**
 
-FileStream is a private, zero-cloud browser-to-browser media streaming and cross-device casting system. It streams full-fidelity local video and photos directly between devices over WebRTC DataChannels with progressive keyframe-aligned seeking, remote playback controls, and adaptive chunk buffering — featuring the Warm Studio V4 industrial design.
+[Open FileStream](https://filestream-app.vercel.app/) · [Portfolio](https://jagansakthivel.github.io/#work)
+
+FileStream is a private, zero-cloud browser-to-browser media streaming and cross-device casting system. It streams full-fidelity local video and photos directly between devices over WebRTC DataChannels with progressive keyframe-aligned seeking, remote playback controls, and adaptive chunk buffering — featuring a responsive studio interface with light and dark themes.
 
 ---
 
 ## Highlights
 
 - **Direct P2P Streaming**: Video and image assets are streamed directly from device storage to peer displays without cloud media relays or storage.
-- **Warm Studio V4 Interface**: Industrial, matte charcoal aesthetic inspired by Teenage Engineering, Raycast, and professional cinema playback gear.
+- **Studio Interface**: Responsive pairing, media library and cinema-focused player with light and dark themes.
 - **Progressive MP4 & Seeking**: Keyframe-aligned remote seeking, dynamic chunk buffering, and cancellation tokens prevent network stalls.
 - **Cross-Device Casting**: Cast playback seamlessly to remote connected displays with bidirectional ownership routing and playback state sync.
 - **Zero-Cloud Signaling**: Ultra-lightweight Cloudflare Workers + Durable Objects with WebSocket Hibernation for pairing and WebRTC negotiation.
@@ -19,6 +21,7 @@ FileStream is a private, zero-cloud browser-to-browser media streaming and cross
 
 ## Live Deployment & Dedicated Ports
 
+- **Production app**: https://filestream-app.vercel.app/
 - **Signaling Worker**: `https://filestream-signaling.jagansakthi979.workers.dev`
 - **Client Dev Server**: `http://localhost:5182` (dedicated port, `strictPort: true`)
 - **Local Signaling Dev**: `http://localhost:8787`
@@ -29,7 +32,7 @@ FileStream is a private, zero-cloud browser-to-browser media streaming and cross
 
 ```
 filestream/
-├── client/                     # Warm Studio V4 React + Vite + Tailwind + Motion frontend
+├── client/                     # React + Vite + Tailwind + Motion frontend
 │   ├── src/
 │   │   ├── app/                # App container & EngineProvider adapter
 │   │   ├── components/         # UI tokens, PairingHub, MediaGrid, Theater, Casting, Settings
