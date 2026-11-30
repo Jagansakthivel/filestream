@@ -1,7 +1,7 @@
 import { chromium, firefox } from "playwright";
 import fs from "node:fs";
 import path from "node:path";
-import { buildNonFragmentedH264Mp4 } from "./fixtures/nonFragmentedMp4.mjs";
+import { execFileSync } from "node:child_process";
 
 const APP_URL = process.env.APP_URL || "http://localhost:5179/";
 const SCREENSHOT_DIR =
@@ -134,24 +134,11 @@ async function runBrowserSuite(browserType, browserName, captureScreenshots) {
     fs.writeFileSync(pngPath, createPngBuffer());
 
     const mp4Path = path.join(tmpDir, "clip.mp4");
-    const avcConfig = new Uint8Array([
-      0x01, 0x42, 0xe0, 0x1e, 0xff, 0xe1, 0x00, 0x04, 0x67, 0x42, 0xe0, 0x1e,
-      0x01, 0x00, 0x04, 0x68, 0xce, 0x3c, 0x80,
-    ]);
-    const samples = Array.from({ length: 60 }, (_, idx) => ({
-      data: new Uint8Array([0x00, 0x00, 0x00, 0x04, 0x65, 0x88, 0x84, idx & 0xff]),
-      isKey: idx % 30 === 0,
-    }));
-    const mp4Bytes = buildNonFragmentedH264Mp4({
-      width: 640,
-      height: 360,
-      timescale: 30000,
-      sampleDuration: 1000,
-      avcConfigRecord: avcConfig,
-      samples,
-      moovAtEnd: false,
-    });
-    fs.writeFileSync(mp4Path, mp4Bytes);
+    // Generate actual decodable H.264 frames; synthetic NAL bytes cannot verify playback.
+    execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y",
+      "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30",
+      "-t", "20", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+      "-profile:v", "baseline", "-g", "30", "-movflags", "+faststart", mp4Path]);
 
     const filesToUpload = [pngPath, mp4Path];
     await host.setInputFiles('[data-testid="input-share-files"]', filesToUpload);
@@ -210,6 +197,10 @@ async function runBrowserSuite(browserType, browserName, captureScreenshots) {
       });
     }
 
+    await host.waitForFunction(() => {
+      const v = document.querySelector('[data-testid="theater-video"]');
+      return v && v.readyState >= 2 && !v.error;
+    }, undefined, { timeout: 20000 });
     await host.click('[data-testid="btn-theater-cast"]');
     await guest.waitForSelector('[data-testid="incoming-cast-banner"]', {
       timeout: 10000,
@@ -218,6 +209,15 @@ async function runBrowserSuite(browserType, browserName, captureScreenshots) {
     await host.waitForSelector('[data-testid="cast-controller-hud"]', {
       timeout: 15000,
     });
+    await guest.waitForSelector('[data-testid="theater-video"]', { timeout: 15000 });
+    await guest.waitForFunction(() => {
+      const v = document.querySelector('[data-testid="theater-video"]');
+      const cast = window.__FILESTREAM_ENGINE__?.casting.getSnapshot();
+      return v && v.readyState >= 2 && !v.error &&
+        cast?.role === "receiver" && ["active", "paused"].includes(cast.state);
+    }, undefined, { timeout: 25000 });
+    await guest.click('[data-testid="btn-theater-stop-cast"]');
+    await guest.waitForSelector('[data-testid="theater-video"]', { state: "detached", timeout: 10000 });
     await host.click('[data-testid="btn-exit-theater"]');
     await host.click('[data-testid="filter-all"]');
 

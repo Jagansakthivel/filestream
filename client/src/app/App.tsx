@@ -1,5 +1,4 @@
 import type { MediaItem } from "@filestream/protocol/media";
-import { AnimatePresence } from "motion/react";
 import React, { Suspense, useMemo } from "react";
 import { AppShell } from "../components/layout/AppShell.js";
 import { CastOverlay } from "../components/casting/CastOverlay.js";
@@ -29,6 +28,10 @@ const FileStreamWorkspace: React.FC = () => {
   useReducedMotion();
   useTheme();
   const engine = useEngine();
+  React.useLayoutEffect(() => {
+    engine.casting.setReceiverVideoMountRequired(true);
+    return () => engine.casting.setReceiverVideoMountRequired(false);
+  }, [engine]);
 
   const {
     snapshot,
@@ -67,7 +70,13 @@ const FileStreamWorkspace: React.FC = () => {
   const closeTheater = useUIStore((s) => s.closeTheater);
   const deviceName = useUIStore((s) => s.deviceName);
 
-  const theaterItem: MediaItem | null = useMemo(() => {
+  const receiverSessionId = castMode === "receiving" ? castSnapshot.castSessionId : null;
+  const receiverItem = receiverSessionId ? castSnapshot.media : null;
+  React.useEffect(() => {
+    if (receiverSessionId) closeTheater();
+  }, [receiverSessionId, closeTheater]);
+
+  const selectedTheaterItem: MediaItem | null = useMemo(() => {
     if (!theaterMediaId) return null;
     if (theaterSource === "local") {
       return engine.localRegistry.getEntry(theaterMediaId)?.item ?? null;
@@ -75,6 +84,7 @@ const FileStreamWorkspace: React.FC = () => {
     return engine.remoteLibrary.getItem(theaterMediaId);
   }, [engine, theaterMediaId, theaterSource, library.localItems, library.remoteItems]);
 
+  const theaterItem = receiverItem ?? selectedTheaterItem;
   const handleCastFromTheater = (item: MediaItem, currentTimeSec: number, playing: boolean, rate: number) => {
     if (getTheaterCastMode(engine.casting.getSnapshot(), isConnected && isControlOpen) !== "available") return;
     void castMedia(item.id, {
@@ -134,13 +144,14 @@ const FileStreamWorkspace: React.FC = () => {
         />
       )}
 
-      <AnimatePresence>
+      <>
         {theaterItem && (
           <Suspense fallback={null}>
             <TheaterScreen
-              key={theaterItem.id}
+              key={receiverSessionId ?? theaterItem.id}
               item={theaterItem}
-              sourceLabel={theaterSource === "local" ? deviceName : "Connected Device"}
+              receiverSessionId={receiverSessionId}
+              sourceLabel={receiverItem ? "Connected Device" : theaterSource === "local" ? deviceName : "Connected Device"}
               castMode={castMode}
               onStopCast={stopTheaterCast}
               onClose={() => {
@@ -151,7 +162,7 @@ const FileStreamWorkspace: React.FC = () => {
             />
           </Suspense>
         )}
-      </AnimatePresence>
+      </>
 
       <CastOverlay />
 

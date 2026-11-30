@@ -68,6 +68,8 @@ export class CastManager extends TypedEventEmitter<CastManagerEvents> {
   private lastError: string | null = null;
   private prepAbortController: AbortController | null = null;
   private receiverStateUnsub: (() => void) | null = null;
+  private receiverVideoMountRequired = false;
+  private receiverVideoSessionId: string | null = null;
   private commitAckTimer: ReturnType<typeof setTimeout> | null = null;
 
   private readonly orderingGuard = new CommandOrderingGuard();
@@ -94,6 +96,33 @@ export class CastManager extends TypedEventEmitter<CastManagerEvents> {
       setVolume: (vol) => this.deps.playback.setVolume(vol),
       setMuted: (muted) => this.deps.playback.setMuted(muted),
     };
+  }
+
+  /** Production UI mounts a dedicated receiver video before opening media. */
+  setReceiverVideoMountRequired(required: boolean): void {
+    this.receiverVideoMountRequired = required;
+  }
+
+  bindReceiverVideo(sessionId: string, video: HTMLVideoElement): void {
+    if (this.session?.role !== "receiver" ||
+        this.session.castSessionId !== sessionId ||
+        this.session.state !== "preparing") return;
+    if (this.receiverVideoSessionId === sessionId &&
+        this.deps.playback.getVideoElement() === video) return;
+    this.deps.playback.stopActive();
+    this.deps.playback.bindVideoElement(video);
+    this.receiverVideoSessionId = sessionId;
+  }
+
+  private async waitForReceiverVideo(sessionId: string, signal: AbortSignal): Promise<void> {
+    const deadline = Date.now() + 10_000;
+    while (!signal.aborted) {
+      if (this.receiverVideoSessionId === sessionId &&
+          this.deps.playback.getVideoElement()?.isConnected) return;
+      if (Date.now() >= deadline) throw new Error("Receiving video player did not mount");
+      await new Promise<void>(resolve => setTimeout(resolve, 25));
+    }
+    throw new DOMException("Aborted", "AbortError");
   }
 
   getAutoAcceptEnabled(): boolean {
@@ -1037,6 +1066,10 @@ export class CastManager extends TypedEventEmitter<CastManagerEvents> {
     const bytesBefore = this.deps.getTransportBytes();
 
     try {
+      if (this.receiverVideoMountRequired && isVideoMime(session.media.mimeType)) {
+        await this.waitForReceiverVideo(session.castSessionId, ac.signal);
+      }
+      if (ac.signal.aborted) return;
       const result = await this.deps.playback.openMedia(
         session.media,
         undefined,
@@ -1165,32 +1198,35 @@ export class CastManager extends TypedEventEmitter<CastManagerEvents> {
 
   private waitForVideoReady(signal: AbortSignal): Promise<void> {
     const videoEl = this.deps.playback.getVideoElement();
-    if (!videoEl || videoEl.readyState >= 2) {
-      return Promise.resolve();
+    if (!videoEl) {
+      return this.receiverVideoMountRequired
+        ? Promise.reject(new Error("Receiving video player is missing"))
+        : Promise.resolve();
     }
     return new Promise((resolve, reject) => {
-      const cleanup = () => {
-        videoEl.removeEventListener("canplay", onReady);
-        videoEl.removeEventListener("loadeddata", onReady);
-        videoEl.removeEventListener("error", onErr);
-        signal.removeEventListener("abort", onAbort);
+      const deadline = Date.now() + 20_000;
+      const check = () => {
+        if (signal.aborted) {
+          reject(new DOMException("Aborted", "AbortError"));
+          return;
+        }
+        const playback = this.deps.playback;
+        const failure = playback.activeMode === "video-progressive"
+          ? playback.progressivePlayback.getSnapshot().error
+          : playback.activeMode === "video-blob"
+            ? playback.videoPlayback.getSnapshot().error : null;
+        if (failure || videoEl.error) {
+          reject(new Error(failure || videoEl.error?.message ||
+            `Destination video failed to decode (code ${videoEl.error?.code})`));
+        } else if (videoEl.readyState >= 2) {
+          resolve();
+        } else if (Date.now() >= deadline) {
+          reject(new Error("Destination video did not decode a frame in time"));
+        } else {
+          setTimeout(check, 50);
+        }
       };
-      const onReady = () => {
-        cleanup();
-        resolve();
-      };
-      const onErr = () => {
-        cleanup();
-        reject(new Error("Destination video failed to decode"));
-      };
-      const onAbort = () => {
-        cleanup();
-        reject(new DOMException("Aborted", "AbortError"));
-      };
-      videoEl.addEventListener("canplay", onReady);
-      videoEl.addEventListener("loadeddata", onReady);
-      videoEl.addEventListener("error", onErr);
-      signal.addEventListener("abort", onAbort, { once: true });
+      check();
     });
   }
 
