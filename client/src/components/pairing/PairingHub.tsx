@@ -61,7 +61,7 @@ export const PairingHub: React.FC<PairingHubProps> = ({
   const [approvalBusy, setApprovalBusy] = useState(false);
   const [regenBusy, setRegenBusy] = useState(false);
   const pinInputRefs = useRef<Array<HTMLInputElement | null>>([]);
-  const autoCreatedRef = useRef(false);
+  const autoCreatedRef = useRef(typeof window !== "undefined" && new URLSearchParams(window.location.search).has("qr"));
 
   // Auto-create room on initial mount so QR & 4-digit code appear immediately
   useEffect(() => {
@@ -192,6 +192,7 @@ export const PairingHub: React.FC<PairingHubProps> = ({
   };
 
   const isConnectingFlow =
+    phase === "creating-room" ||
     phase === "joining" ||
     phase === "awaiting-approval" ||
     phase === "connecting" ||
